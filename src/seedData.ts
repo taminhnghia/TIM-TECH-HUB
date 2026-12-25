@@ -1997,6 +1997,8 @@ export const INITIAL_FACTORY_AGENTS: FactoryAgent[] = [
   { id: 'agt-cost', name: 'Cost Controller Agent', nameEn: 'Cost Controller Agent', specialty: 'cost_control', mission: 'Theo dõi token, thời lượng worker và tự động dừng khi chạm trần ngân sách.', permissionScope: 'Read usage · Trigger budget stop', inputs: 'Usage metrics', outputs: 'Budget Alert & Auto-Stop Signal', status: 'ready', enabled: true, budgetUsd: 5, spentUsd: 0.3, tokenUsage: 11000, lastTask: 'Giám sát hạn mức các agent Factory', lastRunAt: NOW },
   { id: 'agt-monitor', name: 'Monitoring Agent', nameEn: 'Monitoring Agent', specialty: 'monitoring', mission: 'Tổng hợp tình trạng sau phát hành và đề xuất cải tiến trên nhánh dev.', permissionScope: 'Read-only health checks', inputs: 'Health/Error metadata', outputs: 'Improvement Proposals', status: 'idle', enabled: true, budgetUsd: 8, spentUsd: 0, tokenUsage: 0, lastTask: 'Chưa kết nối Sentry', lastRunAt: null },
   { id: 'agt-docs', name: 'Documentation Agent', nameEn: 'Documentation Agent', specialty: 'documentation', mission: 'Cập nhật Knowledge Base, changelog, runbook và hướng dẫn nghiệm thu.', permissionScope: 'Write KB docs (secret-guarded)', inputs: 'Approved decisions', outputs: 'Docs & Release Notes', status: 'idle', enabled: true, budgetUsd: 8, spentUsd: 0.5, tokenUsage: 19000, lastTask: 'Cập nhật tài liệu SOP Gate 01–04', lastRunAt: NOW },
+  { id: 'agt-release', name: 'Release Manager Agent', nameEn: 'Release Manager Agent', specialty: 'release', mission: 'Kiểm tra checklist phát hành, changelog, tag phiên bản và kế hoạch rollback trước GATE 04.', permissionScope: 'Prepare release manifest · No prod deploy without Owner', inputs: 'Test report + Gate 03', outputs: 'Release Checklist & Rollback Manifest', status: 'ready', enabled: true, budgetUsd: 8, spentUsd: 0, tokenUsage: 0, lastTask: 'Chuẩn bị checklist phát hành V2.0.0', lastRunAt: NOW },
+  { id: 'agt-compliance', name: 'Compliance & Audit Agent', nameEn: 'Compliance & Audit Agent', specialty: 'compliance', mission: 'Rà soát chính sách quyền riêng tư, dấu vết kiểm toán, phân tách môi trường và chuẩn RLS.', permissionScope: 'Read-only audit metadata · Zero secret access', inputs: 'Audit logs + RLS schema', outputs: 'Compliance Report & Risk Notes', status: 'ready', enabled: true, budgetUsd: 8, spentUsd: 0, tokenUsage: 0, lastTask: 'Kiểm tra chính sách khóa x-tim-role ở chế độ Production', lastRunAt: NOW },
 ];
 
 export const INITIAL_KNOWLEDGE_BASE: KnowledgeEntry[] = [
@@ -2086,6 +2088,17 @@ export const INITIAL_DEV_GATEWAYS: DevGatewayProvider[] = [
     apiCapable: true,
     endpointNote: 'Chưa cấu hình khóa phía máy chủ OPENAI_API_KEY.',
     handoffGuide: 'Cấp quyền và lưu khóa trong Secrets phía máy chủ trước khi kích hoạt adapter OpenAI.',
+    lastCheckedAt: null,
+    lastCheckMessage: null,
+  },
+  {
+    id: 'gw-anthropic',
+    name: 'Anthropic Claude API',
+    kind: 'llm_api',
+    status: 'not_connected',
+    apiCapable: true,
+    endpointNote: 'Chưa cấu hình khóa phía máy chủ ANTHROPIC_API_KEY.',
+    handoffGuide: 'Lưu ANTHROPIC_API_KEY ở backend Secrets (Vercel / .env) khi cần điều phối đa mô hình.',
     lastCheckedAt: null,
     lastCheckMessage: null,
   },
@@ -2370,7 +2383,7 @@ export function createSeedStore(): HubStore {
     meta: {
       initializedAt: NOW,
       mode: 'experience_demo',
-      schemaVersion: '1.4.0',
+      schemaVersion: '2.0.0',
     },
   };
   return ensureMasterPortfolio(base, buildDefaultReadiness);

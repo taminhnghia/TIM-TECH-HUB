@@ -667,7 +667,9 @@ export interface FactoryAgent {
     | 'service_config'
     | 'cost_control'
     | 'monitoring'
-    | 'documentation';
+    | 'documentation'
+    | 'release'
+    | 'compliance';
   mission: string;
   permissionScope: string;
   inputs: string;

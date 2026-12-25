@@ -1,10 +1,25 @@
-import express, { type Request, type Response } from 'express';
-import fs from 'fs';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'path';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
+import {
+  createStorageAdapter,
+  getStorageRuntimeInfo,
+  isVercelRuntime,
+  SupabasePostgresStorageAdapter,
+} from './storage.ts';
+import {
+  apiRateLimitMiddleware,
+  areExternalMutationsAllowed,
+  attachVerifiedActor,
+  getAppMode,
+  getAuthMode,
+  getVerifiedActor,
+  isSupabaseAuthConfigured,
+  securityHeadersMiddleware,
+} from './auth.ts';
 import {
   buildDefaultReadiness,
   createSeedStore,
@@ -67,9 +82,9 @@ import type {
 
 dotenv.config();
 
-const PORT = 3000;
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DATA_FILE = path.join(DATA_DIR, 'tim-tech-hub.json');
+const PORT = Number(process.env.PORT || 3000);
+const SCHEMA_VERSION = '2.0.0';
+const storageAdapter = createStorageAdapter();
 
 const SECRET_PATTERNS = [
   /sk-[A-Za-z0-9]{16,}/,
@@ -111,6 +126,27 @@ function isSafeHttpsUrl(raw: string): boolean {
   }
 }
 
+function buildRuntimeMetadata() {
+  const storage = getStorageRuntimeInfo();
+  return {
+    appMode: getAppMode(),
+    authMode: getAuthMode(),
+    persistenceMode: storage.persistenceMode,
+    persistenceLabel: storage.label,
+    isEphemeral: storage.isEphemeral,
+    isVercel: storage.isVercel,
+    externalMutationsDisabled: !areExternalMutationsAllowed(),
+    schemaVersion: SCHEMA_VERSION,
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
+    anthropicConfigured: Boolean(process.env.ANTHROPIC_API_KEY),
+    supabaseConfigured: storage.supabaseConfigured,
+    supabaseAuthConfigured: isSupabaseAuthConfigured(),
+    githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN),
+    vercelTokenConfigured: Boolean(process.env.VERCEL_TOKEN),
+  };
+}
+
 function sanitizeStoreForClient(store: HubStore) {
   return {
     ...store,
@@ -119,61 +155,71 @@ function sanitizeStoreForClient(store: HubStore) {
       passcodeHash: null,
       passcodeSalt: null,
     },
-    runtime: {
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-      githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN),
-      vercelTokenConfigured: Boolean(process.env.VERCEL_TOKEN),
-    },
+    runtime: buildRuntimeMetadata(),
   };
+}
+
+function mergeMissingDefaults<T extends { id: string }>(existing: T[], defaults: T[]): T[] {
+  const ids = new Set(existing.map((item) => item.id));
+  const merged = [...existing];
+  for (const def of defaults) {
+    if (!ids.has(def.id)) merged.push(structuredClone(def));
+  }
+  return merged;
+}
+
+function normalizeLoadedStore(parsed: Partial<HubStore>): HubStore {
+  const merged: HubStore = {
+    ...(createSeedStore()),
+    ...parsed,
+    ownerIdentity: parsed.ownerIdentity || structuredClone(INITIAL_OWNER_IDENTITY),
+    serviceAccounts: Array.isArray(parsed.serviceAccounts) ? parsed.serviceAccounts : structuredClone(INITIAL_SERVICE_ACCOUNTS),
+    sessions: Array.isArray(parsed.sessions) ? parsed.sessions : structuredClone(INITIAL_SESSIONS),
+    loginHistory: Array.isArray(parsed.loginHistory) ? parsed.loginHistory : structuredClone(INITIAL_LOGIN_HISTORY),
+    securityAlerts: Array.isArray(parsed.securityAlerts) ? parsed.securityAlerts : structuredClone(INITIAL_SECURITY_ALERTS),
+    checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : structuredClone(INITIAL_CHECKPOINTS),
+    syncPipelines: Array.isArray(parsed.syncPipelines) ? parsed.syncPipelines : structuredClone(INITIAL_SYNC_PIPELINES),
+    batchJobs: Array.isArray(parsed.batchJobs) ? parsed.batchJobs : structuredClone(INITIAL_BATCH_JOBS),
+    discoveries: Array.isArray(parsed.discoveries) ? parsed.discoveries : structuredClone(INITIAL_DISCOVERIES),
+    factoryBlueprints: Array.isArray(parsed.factoryBlueprints) ? parsed.factoryBlueprints : structuredClone(INITIAL_FACTORY_BLUEPRINTS),
+    factoryAgents: Array.isArray(parsed.factoryAgents)
+      ? mergeMissingDefaults(parsed.factoryAgents, INITIAL_FACTORY_AGENTS)
+      : structuredClone(INITIAL_FACTORY_AGENTS),
+    knowledgeBase: Array.isArray(parsed.knowledgeBase) ? parsed.knowledgeBase : structuredClone(INITIAL_KNOWLEDGE_BASE),
+    promptVersions: Array.isArray(parsed.promptVersions) ? parsed.promptVersions : structuredClone(INITIAL_PROMPT_VERSIONS),
+    devGateways: Array.isArray(parsed.devGateways)
+      ? mergeMissingDefaults(parsed.devGateways, INITIAL_DEV_GATEWAYS)
+      : structuredClone(INITIAL_DEV_GATEWAYS),
+    iterationRuns: Array.isArray(parsed.iterationRuns) ? parsed.iterationRuns : structuredClone(INITIAL_ITERATIONS),
+    durableWorkflows: Array.isArray(parsed.durableWorkflows) ? parsed.durableWorkflows : structuredClone(INITIAL_WORKFLOWS),
+    approvalGates: Array.isArray(parsed.approvalGates) ? parsed.approvalGates : structuredClone(INITIAL_APPROVAL_GATES),
+    costBudgets: Array.isArray(parsed.costBudgets) ? parsed.costBudgets : structuredClone(INITIAL_COST_BUDGETS),
+    releases: Array.isArray(parsed.releases) ? parsed.releases : structuredClone(INITIAL_RELEASES),
+    improvements: Array.isArray(parsed.improvements) ? parsed.improvements : structuredClone(INITIAL_IMPROVEMENTS),
+    projectGroups: Array.isArray(parsed.projectGroups) ? parsed.projectGroups : structuredClone(INITIAL_PROJECT_GROUPS),
+    repositories: Array.isArray(parsed.repositories) ? parsed.repositories : [],
+    projectRepositoryLinks: Array.isArray(parsed.projectRepositoryLinks) ? parsed.projectRepositoryLinks : [],
+    deployments: Array.isArray(parsed.deployments) ? parsed.deployments : [],
+    domains: Array.isArray(parsed.domains) ? parsed.domains : [],
+    projectServices: Array.isArray(parsed.projectServices) ? parsed.projectServices : [],
+    portfolioAudits: Array.isArray(parsed.portfolioAudits) ? parsed.portfolioAudits : [],
+    batchPlans: Array.isArray(parsed.batchPlans) ? parsed.batchPlans : [],
+    discoverySync: parsed.discoverySync || structuredClone(INITIAL_DISCOVERY_SYNC),
+  };
+  ensureMasterPortfolio(merged, buildDefaultReadiness);
+  merged.meta = {
+    initializedAt: parsed.meta?.initializedAt || new Date().toISOString(),
+    mode: 'experience_demo',
+    schemaVersion: SCHEMA_VERSION,
+  };
+  return merged;
 }
 
 function loadStore(): HubStore {
   try {
-    if (fs.existsSync(DATA_FILE)) {
-      const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as Partial<HubStore>;
-      if (parsed && Array.isArray(parsed.projects) && Array.isArray(parsed.services)) {
-        const merged: HubStore = {
-          ...(createSeedStore()),
-          ...parsed,
-          ownerIdentity: parsed.ownerIdentity || structuredClone(INITIAL_OWNER_IDENTITY),
-          serviceAccounts: Array.isArray(parsed.serviceAccounts) ? parsed.serviceAccounts : structuredClone(INITIAL_SERVICE_ACCOUNTS),
-          sessions: Array.isArray(parsed.sessions) ? parsed.sessions : structuredClone(INITIAL_SESSIONS),
-          loginHistory: Array.isArray(parsed.loginHistory) ? parsed.loginHistory : structuredClone(INITIAL_LOGIN_HISTORY),
-          securityAlerts: Array.isArray(parsed.securityAlerts) ? parsed.securityAlerts : structuredClone(INITIAL_SECURITY_ALERTS),
-          checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : structuredClone(INITIAL_CHECKPOINTS),
-          syncPipelines: Array.isArray(parsed.syncPipelines) ? parsed.syncPipelines : structuredClone(INITIAL_SYNC_PIPELINES),
-          batchJobs: Array.isArray(parsed.batchJobs) ? parsed.batchJobs : structuredClone(INITIAL_BATCH_JOBS),
-          discoveries: Array.isArray(parsed.discoveries) ? parsed.discoveries : structuredClone(INITIAL_DISCOVERIES),
-          factoryBlueprints: Array.isArray(parsed.factoryBlueprints) ? parsed.factoryBlueprints : structuredClone(INITIAL_FACTORY_BLUEPRINTS),
-          factoryAgents: Array.isArray(parsed.factoryAgents) ? parsed.factoryAgents : structuredClone(INITIAL_FACTORY_AGENTS),
-          knowledgeBase: Array.isArray(parsed.knowledgeBase) ? parsed.knowledgeBase : structuredClone(INITIAL_KNOWLEDGE_BASE),
-          promptVersions: Array.isArray(parsed.promptVersions) ? parsed.promptVersions : structuredClone(INITIAL_PROMPT_VERSIONS),
-          devGateways: Array.isArray(parsed.devGateways) ? parsed.devGateways : structuredClone(INITIAL_DEV_GATEWAYS),
-          iterationRuns: Array.isArray(parsed.iterationRuns) ? parsed.iterationRuns : structuredClone(INITIAL_ITERATIONS),
-          durableWorkflows: Array.isArray(parsed.durableWorkflows) ? parsed.durableWorkflows : structuredClone(INITIAL_WORKFLOWS),
-          approvalGates: Array.isArray(parsed.approvalGates) ? parsed.approvalGates : structuredClone(INITIAL_APPROVAL_GATES),
-          costBudgets: Array.isArray(parsed.costBudgets) ? parsed.costBudgets : structuredClone(INITIAL_COST_BUDGETS),
-          releases: Array.isArray(parsed.releases) ? parsed.releases : structuredClone(INITIAL_RELEASES),
-          improvements: Array.isArray(parsed.improvements) ? parsed.improvements : structuredClone(INITIAL_IMPROVEMENTS),
-          projectGroups: Array.isArray(parsed.projectGroups) ? parsed.projectGroups : structuredClone(INITIAL_PROJECT_GROUPS),
-          repositories: Array.isArray(parsed.repositories) ? parsed.repositories : [],
-          projectRepositoryLinks: Array.isArray(parsed.projectRepositoryLinks) ? parsed.projectRepositoryLinks : [],
-          deployments: Array.isArray(parsed.deployments) ? parsed.deployments : [],
-          domains: Array.isArray(parsed.domains) ? parsed.domains : [],
-          projectServices: Array.isArray(parsed.projectServices) ? parsed.projectServices : [],
-          portfolioAudits: Array.isArray(parsed.portfolioAudits) ? parsed.portfolioAudits : [],
-          batchPlans: Array.isArray(parsed.batchPlans) ? parsed.batchPlans : [],
-          discoverySync: parsed.discoverySync || structuredClone(INITIAL_DISCOVERY_SYNC),
-        };
-        ensureMasterPortfolio(merged, buildDefaultReadiness);
-        merged.meta = {
-          initializedAt: parsed.meta?.initializedAt || new Date().toISOString(),
-          mode: 'experience_demo',
-          schemaVersion: '1.4.0',
-        };
-        return merged;
-      }
+    const parsed = storageAdapter.load();
+    if (parsed && Array.isArray(parsed.projects) && Array.isArray(parsed.services)) {
+      return normalizeLoadedStore(parsed);
     }
   } catch (err) {
     console.error('Failed to read persisted store, re-seeding:', err);
@@ -184,18 +230,12 @@ function loadStore(): HubStore {
 }
 
 function saveStore(store: HubStore): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  fs.writeFileSync(DATA_FILE, JSON.stringify(store, null, 2), 'utf-8');
+  storageAdapter.save(store);
 }
 
 function getActor(req: Request): { actor: string; role: RoleId } {
-  const rawRole = String(req.headers['x-tim-role'] || 'owner') as RoleId;
-  const allowed: RoleId[] = ['owner', 'administrator', 'developer', 'operator', 'viewer', 'ai_agent'];
-  const role: RoleId = allowed.includes(rawRole) ? rawRole : 'viewer';
-  const actor = String(req.headers['x-tim-actor'] || `${role}@tim.demo`).slice(0, 120);
-  return { actor, role };
+  const resolved = getVerifiedActor(req);
+  return { actor: resolved.actor, role: resolved.role };
 }
 
 function canMutate(store: HubStore, role: RoleId): boolean {
@@ -227,26 +267,76 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-async function startServer() {
+export function createApp() {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(securityHeadersMiddleware);
   app.use(express.json({ limit: '2mb' }));
 
   let store = loadStore();
 
-  // Health endpoint
+  // Best-effort non-blocking remote hydrate when Supabase adapter is configured.
+  if (storageAdapter instanceof SupabasePostgresStorageAdapter) {
+    void storageAdapter.hydrateFromRemote().then((remote) => {
+      if (remote) {
+        store = normalizeLoadedStore(remote);
+      }
+    });
+  }
+
+  // Apply rate limiting and verified actor resolution across /api/*
+  app.use('/api', apiRateLimitMiddleware);
+  app.use('/api', attachVerifiedActor);
+
+  // Health endpoint (always responds JSON 200 without crashing on missing optional secrets)
   app.get('/api/health', (_req: Request, res: Response) => {
+    const runtime = buildRuntimeMetadata();
     res.json({
       ok: true,
       mode: store.meta.mode,
       projectsCount: store.projects.filter((p) => !p.isDeleted).length,
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      servicesCount: store.services.length,
+      agentsCount: store.factoryAgents.length,
+      ...runtime,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Explicit runtime capabilities endpoint (non-secret flags only)
+  app.get('/api/runtime', (_req: Request, res: Response) => {
+    res.json(buildRuntimeMetadata());
   });
 
   // Get full store (sanitized — never exposes passcode hashes or salts)
   app.get('/api/store', (_req: Request, res: Response) => {
     res.json(sanitizeStoreForClient(store));
+  });
+
+  // List active projects (supports ?includeDeleted=true and ?status=...)
+  app.get('/api/projects', (req: Request, res: Response) => {
+    const includeDeleted = req.query.includeDeleted === 'true';
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const list = store.projects.filter((p) => {
+      if (!includeDeleted && p.isDeleted) return false;
+      if (statusFilter && p.status !== statusFilter) return false;
+      return true;
+    });
+    res.json({
+      total: list.length,
+      projects: list,
+      mode: store.meta.mode,
+      persistenceMode: getStorageRuntimeInfo().persistenceMode,
+    });
+  });
+
+  // List registered service adapters (honest status, zero secrets)
+  app.get('/api/services', (_req: Request, res: Response) => {
+    res.json({
+      total: store.services.length,
+      services: store.services,
+      mode: store.meta.mode,
+    });
   });
 
   // Create project
@@ -2609,6 +2699,18 @@ async function startServer() {
       gw.lastCheckMessage = ok
         ? 'Biến môi trường GEMINI_API_KEY phía máy chủ đang sẵn sàng.'
         : 'Chưa phát hiện GEMINI_API_KEY trên máy chủ.';
+    } else if (gw.id === 'gw-openai') {
+      const ok = Boolean(process.env.OPENAI_API_KEY);
+      gw.status = ok ? 'server_configured' : 'not_connected';
+      gw.lastCheckMessage = ok
+        ? 'Phát hiện OPENAI_API_KEY phía máy chủ (adapter sẵn sàng tích hợp).'
+        : 'Chưa cấu hình OPENAI_API_KEY trên máy chủ. Không giả lập kết nối thành công.';
+    } else if (gw.id === 'gw-anthropic') {
+      const ok = Boolean(process.env.ANTHROPIC_API_KEY);
+      gw.status = ok ? 'server_configured' : 'not_connected';
+      gw.lastCheckMessage = ok
+        ? 'Phát hiện ANTHROPIC_API_KEY phía máy chủ (adapter sẵn sàng tích hợp).'
+        : 'Chưa cấu hình ANTHROPIC_API_KEY trên máy chủ. Không giả lập kết nối thành công.';
     } else if (gw.id === 'gw-aistudio') {
       gw.status = 'manual_handoff';
       gw.lastCheckMessage = 'Chuyển giao thủ công: sao chép SMP prompt từ Prompt Engine để dán vào Google AI Studio.';
@@ -3697,8 +3799,39 @@ async function startServer() {
     res.json(sanitizeStoreForClient(store));
   });
 
-  // Mount Vite dev middleware or static dist
+  // Unknown /api/* routes ALWAYS return JSON 404 (never index.html)
+  app.use('/api', (req: Request, res: Response) => {
+    res.status(404).json({
+      error: 'API endpoint not found',
+      path: req.originalUrl,
+      method: req.method,
+    });
+  });
+
+  // Safe JSON error handler (never leaks stack traces in responses)
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    console.error(`[api-error] ${req.method} ${req.originalUrl}:`, err instanceof Error ? err.message : err);
+    if (res.headersSent) return;
+    res.status(500).json({
+      error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.',
+      path: req.originalUrl,
+    });
+  });
+
+  return app;
+}
+
+const app = createApp();
+export default app;
+
+async function startLocalServer() {
+  if (isVercelRuntime()) {
+    return;
+  }
+
+  // Mount Vite dev middleware in local development or serve dist/ in standalone Node prod.
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -3707,17 +3840,25 @@ async function startServer() {
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (_req: Request, res: Response) => {
+    app.get(/^(?!\/api\/).*/, (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`TIM TECH HUB server running at http://localhost:${PORT}`);
+    const info = getStorageRuntimeInfo();
+    console.log(`TIM TECH HUB V${SCHEMA_VERSION} running at http://localhost:${PORT} [${info.persistenceMode}]`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
-  process.exit(1);
-});
+const isDirectRun =
+  !isVercelRuntime() &&
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  startLocalServer().catch((err) => {
+    console.error('Fatal server startup error:', err);
+    process.exit(1);
+  });
+}

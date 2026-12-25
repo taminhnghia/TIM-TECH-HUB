@@ -1,15 +1,36 @@
 import type { HubStore, RoleId } from './types.ts';
 
+export interface RuntimeMetadata {
+  appMode?: 'experience' | 'production';
+  authMode?: 'supabase_jwt' | 'experience_demo_isolated';
+  persistenceMode?: 'local_json' | 'experience_ephemeral' | 'supabase_postgres';
+  persistenceLabel?: string;
+  isEphemeral?: boolean;
+  isVercel?: boolean;
+  externalMutationsDisabled?: boolean;
+  schemaVersion?: string;
+  geminiConfigured: boolean;
+  openaiConfigured?: boolean;
+  anthropicConfigured?: boolean;
+  supabaseConfigured?: boolean;
+  supabaseAuthConfigured?: boolean;
+  githubTokenConfigured?: boolean;
+  vercelTokenConfigured?: boolean;
+}
+
 export interface StoreResponse extends HubStore {
-  runtime?: {
-    geminiConfigured: boolean;
-  };
+  runtime?: RuntimeMetadata;
 }
 
 let currentRole: RoleId = 'owner';
+let authBearerToken: string | null = null;
 
 export function setApiRole(role: RoleId) {
   currentRole = role;
+}
+
+export function setAuthBearerToken(token: string | null) {
+  authBearerToken = token;
 }
 
 export async function apiRequest<T>(
@@ -22,6 +43,10 @@ export async function apiRequest<T>(
     'x-tim-actor': `${currentRole}@tim.demo`,
     ...((options.headers as Record<string, string>) || {}),
   };
+
+  if (authBearerToken) {
+    headers.Authorization = `Bearer ${authBearerToken}`;
+  }
 
   const res = await fetch(path, {
     ...options,

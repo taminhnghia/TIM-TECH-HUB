@@ -344,7 +344,12 @@ export default function App() {
                 : tr(lang, 'Chưa khởi tạo Chủ sở hữu', 'Owner not claimed')}
             </p>
             <select
-              aria-label="Active Role"
+              aria-label={tr(lang, 'Xem thử vai trò (Experience Demo)', 'Demo Role Preview')}
+              title={
+                store?.runtime?.authMode === 'experience_demo_isolated'
+                  ? tr(lang, 'Chế độ xem thử RBAC cô lập trên dữ liệu demo', 'Isolated RBAC preview on demo data')
+                  : tr(lang, 'Vai trò phiên hiện tại', 'Current session role')
+              }
               value={role}
               onChange={(e) => {
                 const next = e.target.value as RoleId;
@@ -353,8 +358,8 @@ export default function App() {
                 notify(
                   tr(
                     lang,
-                    `Đã chuyển vai trò kiểm thử: ${ROLE_LABELS[next].vi}`,
-                    `Switched active role: ${ROLE_LABELS[next].en}`
+                    `Đã chuyển vai trò kiểm thử (Demo): ${ROLE_LABELS[next].vi}`,
+                    `Switched demo preview role: ${ROLE_LABELS[next].en}`
                   )
                 );
               }}
@@ -475,6 +480,15 @@ export default function App() {
             </div>
           ) : (
             <>
+              {store.runtime?.isEphemeral && (
+                <div className="mb-5 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+                  {tr(
+                    lang,
+                    'Đang chạy Experience Mode trên Vercel serverless (bộ nhớ tạm thời, sẽ đặt lại khi cold start). Kết nối Supabase PostgreSQL để lưu dữ liệu bền vững.',
+                    'Running Experience Mode on Vercel serverless (ephemeral memory, resets on cold start). Connect Supabase PostgreSQL for persistent storage.'
+                  )}
+                </div>
+              )}
               {module === 'overview' && (
                 <OverviewView
                   store={store}
