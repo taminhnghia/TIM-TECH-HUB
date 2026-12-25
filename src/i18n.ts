@@ -12,6 +12,7 @@ export const LIFECYCLE_ORDER: LifecycleStatus[] = [
   'MAINTENANCE',
   'PAUSED',
   'ARCHIVED',
+  'NEEDS_REVIEW',
 ];
 
 export const LIFECYCLE_LABELS: Record<LifecycleStatus, { vi: string; en: string; tone: string }> = {
@@ -26,7 +27,22 @@ export const LIFECYCLE_LABELS: Record<LifecycleStatus, { vi: string; en: string;
   MAINTENANCE: { vi: 'Bảo trì', en: 'Maintenance', tone: 'text-slate-600 dark:text-slate-300' },
   PAUSED: { vi: 'Tạm dừng', en: 'Paused', tone: 'text-orange-700 dark:text-orange-400' },
   ARCHIVED: { vi: 'Lưu trữ', en: 'Archived', tone: 'text-slate-500 dark:text-slate-500' },
+  NEEDS_REVIEW: { vi: 'Cần rà soát', en: 'Needs Review', tone: 'text-amber-700 dark:text-amber-400' },
 };
+
+export const CLASSIFICATION_LABELS = {
+  active_software: { vi: 'Phần mềm đang hoạt động', en: 'Active Software Project' },
+  business_project: { vi: 'Dự án kinh doanh', en: 'Business Project' },
+  brand: { vi: 'Thương hiệu', en: 'Brand' },
+  knowledge_system: { vi: 'Hệ thống tri thức', en: 'Knowledge System' },
+  client_project: { vi: 'Dự án khách hàng', en: 'Client Project' },
+  research_project: { vi: 'Nghiên cứu', en: 'Research Project' },
+  legacy_project: { vi: 'Hệ thống cũ', en: 'Legacy Project' },
+  archived_project: { vi: 'Lưu trữ', en: 'Archived Project' },
+  repository_version: { vi: 'Phiên bản Repo', en: 'Repository Version' },
+  shared_component: { vi: 'Thành phần dùng chung', en: 'Shared Component' },
+  needs_review: { vi: 'Cần rà soát', en: 'Needs Review' },
+} as const;
 
 export const READINESS_LABELS: Record<ReadinessStage, { vi: string; en: string; score: number; tone: string }> = {
   unconfigured: { vi: 'Chưa cấu hình', en: 'Unconfigured', score: 0, tone: 'text-slate-500 dark:text-slate-400' },
@@ -57,6 +73,7 @@ export const MODULE_META: Record<
   { vi: string; en: string; groupVi: string; groupEn: string }
 > = {
   overview: { vi: 'Tổng quan', en: 'Overview', groupVi: 'Điều hành', groupEn: 'Command' },
+  portfolio: { vi: 'Master Portfolio (44)', en: 'Master Portfolio (44)', groupVi: 'Hệ sinh thái', groupEn: 'Ecosystem' },
   projects: { vi: 'Quản trị dự án', en: 'Projects', groupVi: 'Hệ sinh thái', groupEn: 'Ecosystem' },
   templates: { vi: 'Mẫu dự án', en: 'Templates', groupVi: 'Hệ sinh thái', groupEn: 'Ecosystem' },
   services: { vi: 'Danh mục dịch vụ', en: 'Service Registry', groupVi: 'Tích hợp', groupEn: 'Integrations' },
@@ -77,7 +94,11 @@ export const MODULE_META: Record<
   identity: { vi: 'Định danh & MFA (TH37–45)', en: 'Identity & MFA', groupVi: 'Định danh & Tự động', groupEn: 'Identity & Auto' },
   service_accounts: { vi: 'Tài khoản dịch vụ', en: 'Service Accounts', groupVi: 'Định danh & Tự động', groupEn: 'Identity & Auto' },
   auto_config: { vi: 'AI Auto Config (TH46–60)', en: 'AI Auto Config', groupVi: 'Định danh & Tự động', groupEn: 'Identity & Auto' },
-  modules_catalog: { vi: 'Danh mục 60 phân hệ', en: '60 Modules Map', groupVi: 'Hệ sinh thái', groupEn: 'Ecosystem' },
+  factory: { vi: 'AI Software Factory', en: 'AI Software Factory', groupVi: 'AI Software Factory', groupEn: 'AI Software Factory' },
+  knowledge_base: { vi: 'Kho kiến thức AI', en: 'AI Knowledge Base', groupVi: 'AI Software Factory', groupEn: 'AI Software Factory' },
+  workflows: { vi: 'Quy trình bền vững', en: 'Durable Workflows', groupVi: 'AI Software Factory', groupEn: 'AI Software Factory' },
+  release_center: { vi: 'Cổng phê duyệt & Go Live', en: '4-Gate & Release', groupVi: 'AI Software Factory', groupEn: 'AI Software Factory' },
+  modules_catalog: { vi: 'Danh mục 100 phân hệ', en: '100 Modules Map', groupVi: 'Hệ sinh thái', groupEn: 'Ecosystem' },
 };
 
 export const AUTOMATION_STATE_LABELS = {

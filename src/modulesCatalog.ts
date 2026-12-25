@@ -4,7 +4,13 @@ export interface CatalogModuleItem {
   code: string;
   nameVi: string;
   nameEn: string;
-  group: 'SMP01 Core (TH01–20)' | 'Project Lifecycle (TH21–36)' | 'Identity & Security (TH37–45)' | 'AI Auto Config (TH46–60)';
+  group:
+    | 'SMP01 Core (TH01–20)'
+    | 'Project Lifecycle (TH21–36)'
+    | 'Identity & Security (TH37–45)'
+    | 'AI Auto Config (TH46–60)'
+    | 'AI Software Factory (TH61–80)'
+    | 'Workflow, Gates & Release (TH81–100)';
   route: ModuleId;
   mode: 'live' | 'simulated' | 'hybrid';
 }
@@ -76,5 +82,49 @@ export const MODULES_CATALOG: CatalogModuleItem[] = [
   { code: 'TH57', nameVi: 'Dry-run, Dependency & Unique Secret', nameEn: 'Dry-run & Dependency Check', group: 'AI Auto Config (TH46–60)', route: 'auto_config', mode: 'live' },
   { code: 'TH58', nameVi: 'Execution Queue, Retry & Rollback', nameEn: 'Queue, Retry & Rollback', group: 'AI Auto Config (TH46–60)', route: 'auto_config', mode: 'simulated' },
   { code: 'TH59', nameVi: '9-State Automated Testing Matrix', nameEn: '9-State Testing Matrix', group: 'AI Auto Config (TH46–60)', route: 'auto_config', mode: 'simulated' },
-  { code: 'TH60', nameVi: '60-Module Architecture Directory', nameEn: '60-Module Directory', group: 'AI Auto Config (TH46–60)', route: 'modules_catalog', mode: 'live' },
+  { code: 'TH60', nameVi: 'Danh mục 100 phân hệ kiến trúc', nameEn: '100-Module Architecture Directory', group: 'AI Auto Config (TH46–60)', route: 'modules_catalog', mode: 'live' },
+
+  // AI Software Factory Core (TH61-TH80)
+  { code: 'TH61', nameVi: 'One Command Project Creation', nameEn: 'One Command Project Creation', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH62', nameVi: 'Phân tích thị trường & khách hàng AI', nameEn: 'AI Market & Customer Analysis', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH63', nameVi: 'Phân tích đối thủ & định vị', nameEn: 'Competitor & Positioning Analysis', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH64', nameVi: 'Mô hình kinh doanh & phạm vi tính năng', nameEn: 'Business Model & Feature Scope', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH65', nameVi: 'Đề xuất kiến trúc & UI/UX Blueprint', nameEn: 'Architecture & UI/UX Blueprint', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH66', nameVi: 'Ước tính lộ trình, chi phí & rủi ro', nameEn: 'Roadmap, Cost & Risk Estimator', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH67', nameVi: 'AI Project Director', nameEn: 'AI Project Director', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'hybrid' },
+  { code: 'TH68', nameVi: 'Điều phối Multi-Agent (16 vai trò)', nameEn: 'Multi-Agent Orchestrator (16 roles)', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'hybrid' },
+  { code: 'TH69', nameVi: 'Quản trị quyền & ngân sách Agent', nameEn: 'Agent Scope & Budget Guard', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH70', nameVi: 'Kho kiến thức AI theo dự án', nameEn: 'Per-Project AI Knowledge Base', group: 'AI Software Factory (TH61–80)', route: 'knowledge_base', mode: 'live' },
+  { code: 'TH71', nameVi: 'Nhập tài liệu & ghi chú trao đổi thủ công', nameEn: 'Manual Doc & Chat Note Import', group: 'AI Software Factory (TH61–80)', route: 'knowledge_base', mode: 'live' },
+  { code: 'TH72', nameVi: 'Bộ chặn lộ bí mật trong Knowledge Base', nameEn: 'Knowledge Base Secret Guard', group: 'AI Software Factory (TH61–80)', route: 'knowledge_base', mode: 'live' },
+  { code: 'TH73', nameVi: 'AI Prompt Engine (SMP01 / SMP02)', nameEn: 'AI Prompt Engine (Versioned)', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH74', nameVi: 'Ràng buộc bảo toàn tính năng trong Prompt', nameEn: 'Preservation Constraint Rules', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH75', nameVi: 'AI Development Gateway', nameEn: 'AI Development Gateway', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'hybrid' },
+  { code: 'TH76', nameVi: 'Gemini API Server Connector', nameEn: 'Gemini API Server Connector', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH77', nameVi: 'OpenAI & Coding Agent Adapter', nameEn: 'OpenAI & Coding Agent Adapter', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'hybrid' },
+  { code: 'TH78', nameVi: 'Hướng dẫn chuyển giao Google AI Studio', nameEn: 'Google AI Studio Manual Handoff', group: 'AI Software Factory (TH61–80)', route: 'factory', mode: 'live' },
+  { code: 'TH79', nameVi: 'GitHub Dev-Branch Automation', nameEn: 'GitHub Dev-Branch Automation', group: 'AI Software Factory (TH61–80)', route: 'github', mode: 'simulated' },
+  { code: 'TH80', nameVi: 'Vercel Preview-First Engine', nameEn: 'Vercel Preview-First Engine', group: 'AI Software Factory (TH61–80)', route: 'vercel', mode: 'simulated' },
+
+  // Durable Workflows, 4-Gate Approvals, Cost Control & Release (TH81-TH100)
+  { code: 'TH81', nameVi: 'AI Auto Iteration Engine', nameEn: 'AI Auto Iteration Engine', group: 'Workflow, Gates & Release (TH81–100)', route: 'factory', mode: 'simulated' },
+  { code: 'TH82', nameVi: 'Điều kiện dừng vòng lặp có kiểm soát', nameEn: 'Bounded Stop-Condition Guard', group: 'Workflow, Gates & Release (TH81–100)', route: 'factory', mode: 'live' },
+  { code: 'TH83', nameVi: 'So sánh đối chiếu yêu cầu mỗi vòng', nameEn: 'Round Requirement Diff Engine', group: 'Workflow, Gates & Release (TH81–100)', route: 'factory', mode: 'simulated' },
+  { code: 'TH84', nameVi: 'Durable Workflow Queue', nameEn: 'Durable Workflow Queue', group: 'Workflow, Gates & Release (TH81–100)', route: 'workflows', mode: 'live' },
+  { code: 'TH85', nameVi: 'Checkpoint & Resume Engine', nameEn: 'Checkpoint & Resume Engine', group: 'Workflow, Gates & Release (TH81–100)', route: 'workflows', mode: 'live' },
+  { code: 'TH86', nameVi: 'Retry, Timeout & Idempotency Guard', nameEn: 'Retry, Timeout & Idempotency', group: 'Workflow, Gates & Release (TH81–100)', route: 'workflows', mode: 'live' },
+  { code: 'TH87', nameVi: 'Tạm dừng, hủy & khôi phục quy trình', nameEn: 'Pause, Cancel & Recover Flow', group: 'Workflow, Gates & Release (TH81–100)', route: 'workflows', mode: 'live' },
+  { code: 'TH88', nameVi: 'GATE 01 – Duyệt chiến lược & kiến trúc', nameEn: 'GATE 01 – Strategy & Architecture', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'live' },
+  { code: 'TH89', nameVi: 'GATE 02 – Nghiệm thu trải nghiệm & nghiệp vụ', nameEn: 'GATE 02 – UX & Business Acceptance', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'live' },
+  { code: 'TH90', nameVi: 'GATE 03 – Duyệt cấu hình dịch vụ & chi phí', nameEn: 'GATE 03 – Services & Cost Approval', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'live' },
+  { code: 'TH91', nameVi: 'GATE 04 – Phê duyệt Go Live Production', nameEn: 'GATE 04 – Production Go Live', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'live' },
+  { code: 'TH92', nameVi: 'AI Cost Controller theo đa cấp độ', nameEn: 'Multi-Scope AI Cost Controller', group: 'Workflow, Gates & Release (TH81–100)', route: 'factory', mode: 'hybrid' },
+  { code: 'TH93', nameVi: 'Tự động dừng khi chạm trần ngân sách', nameEn: 'Budget Hard-Cap Auto-Stop', group: 'Workflow, Gates & Release (TH81–100)', route: 'factory', mode: 'live' },
+  { code: 'TH94', nameVi: 'Chính sách cấm tự nâng cấp gói trả phí', nameEn: 'No Auto-Upgrade Billing Policy', group: 'Workflow, Gates & Release (TH81–100)', route: 'costs', mode: 'live' },
+  { code: 'TH95', nameVi: 'Production Release Readiness Engine', nameEn: 'Release Readiness Engine', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'live' },
+  { code: 'TH96', nameVi: 'Kế hoạch Rollback & lịch sử phát hành', nameEn: 'Rollback Plan & Release History', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'simulated' },
+  { code: 'TH97', nameVi: 'Post-Launch Monitoring Checklist', nameEn: 'Post-Launch Monitoring', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'simulated' },
+  { code: 'TH98', nameVi: 'Continuous Improvement Proposals', nameEn: 'Continuous Improvement Engine', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'live' },
+  { code: 'TH99', nameVi: 'Cách ly sửa lỗi an toàn trên Dev Branch', nameEn: 'Dev-Only Safe Auto-Fix Policy', group: 'Workflow, Gates & Release (TH81–100)', route: 'release_center', mode: 'live' },
+  { code: 'TH100', nameVi: 'TIM TECH HUB V1.0 Factory Command', nameEn: 'V1.0 Factory Command Center', group: 'Workflow, Gates & Release (TH81–100)', route: 'overview', mode: 'live' },
 ];

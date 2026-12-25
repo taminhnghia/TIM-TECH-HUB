@@ -577,7 +577,7 @@ export const ModulesCatalogView: React.FC<{
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
-            {tr(lang, 'Danh mục 60 phân hệ mục tiêu (TH01–TH60)', '60-Module Directory (TH01–TH60)')}
+            {tr(lang, 'Danh mục 100 phân hệ mục tiêu (TH01–TH100)', '100-Module Directory (TH01–TH100)')}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {tr(
@@ -592,7 +592,7 @@ export const ModulesCatalogView: React.FC<{
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={tr(lang, 'Tìm TH01–TH60...', 'Search TH01–TH60...')}
+            placeholder={tr(lang, 'Tìm TH01–TH100...', 'Search TH01–TH100...')}
             className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs"
           />
         </div>
@@ -600,7 +600,7 @@ export const ModulesCatalogView: React.FC<{
 
       <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 w-fit">
         <button onClick={() => setGroupFilter('all')} className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${groupFilter === 'all' ? 'bg-white dark:bg-slate-900 shadow-xs text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}>
-          {tr(lang, 'Tất cả (60)', 'All (60)')}
+          {tr(lang, `Tất cả (${MODULES_CATALOG.length})`, `All (${MODULES_CATALOG.length})`)}
         </button>
         {groups.map((g) => (
           <button key={g} onClick={() => setGroupFilter(g)} className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${groupFilter === g ? 'bg-white dark:bg-slate-900 shadow-xs text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}>

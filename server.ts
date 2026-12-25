@@ -17,19 +17,46 @@ import {
   INITIAL_SYNC_PIPELINES,
   INITIAL_BATCH_JOBS,
   INITIAL_DISCOVERIES,
+  INITIAL_FACTORY_BLUEPRINTS,
+  INITIAL_FACTORY_AGENTS,
+  INITIAL_KNOWLEDGE_BASE,
+  INITIAL_PROMPT_VERSIONS,
+  INITIAL_DEV_GATEWAYS,
+  INITIAL_ITERATIONS,
+  INITIAL_WORKFLOWS,
+  INITIAL_APPROVAL_GATES,
+  INITIAL_COST_BUDGETS,
+  INITIAL_RELEASES,
+  INITIAL_IMPROVEMENTS,
 } from './src/seedData.ts';
+import { ensureMasterPortfolio, INITIAL_DISCOVERY_SYNC, INITIAL_PROJECT_GROUPS } from './src/portfolioSeed.ts';
 import type {
   AiTask,
+  ApprovalGateItem,
   ApprovalRequest,
   AuditLogEntry,
   BatchConfigJob,
+  BatchDevelopmentPlan,
+  DeploymentRecord,
+  DomainRecord,
+  DurableWorkflow,
   EnvVarEntry,
+  FactoryBlueprint,
+  GateDecisionStatus,
+  GeneratedPromptVersion,
   HubStore,
   HumanCheckpoint,
+  KnowledgeEntry,
   LifecycleStatus,
+  PortfolioAuditReport,
   Project,
+  ProjectClassification,
+  ProjectGroup,
   ProjectRelationship,
+  ProjectRepositoryLink,
   PromptDoc,
+  ReleaseRecord,
+  RepositoryRecord,
   RoleId,
   ServiceAccountProfile,
   ServiceDiscoveryResult,
@@ -94,6 +121,8 @@ function sanitizeStoreForClient(store: HubStore) {
     },
     runtime: {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN),
+      vercelTokenConfigured: Boolean(process.env.VERCEL_TOKEN),
     },
   };
 }
@@ -116,11 +145,32 @@ function loadStore(): HubStore {
           syncPipelines: Array.isArray(parsed.syncPipelines) ? parsed.syncPipelines : structuredClone(INITIAL_SYNC_PIPELINES),
           batchJobs: Array.isArray(parsed.batchJobs) ? parsed.batchJobs : structuredClone(INITIAL_BATCH_JOBS),
           discoveries: Array.isArray(parsed.discoveries) ? parsed.discoveries : structuredClone(INITIAL_DISCOVERIES),
+          factoryBlueprints: Array.isArray(parsed.factoryBlueprints) ? parsed.factoryBlueprints : structuredClone(INITIAL_FACTORY_BLUEPRINTS),
+          factoryAgents: Array.isArray(parsed.factoryAgents) ? parsed.factoryAgents : structuredClone(INITIAL_FACTORY_AGENTS),
+          knowledgeBase: Array.isArray(parsed.knowledgeBase) ? parsed.knowledgeBase : structuredClone(INITIAL_KNOWLEDGE_BASE),
+          promptVersions: Array.isArray(parsed.promptVersions) ? parsed.promptVersions : structuredClone(INITIAL_PROMPT_VERSIONS),
+          devGateways: Array.isArray(parsed.devGateways) ? parsed.devGateways : structuredClone(INITIAL_DEV_GATEWAYS),
+          iterationRuns: Array.isArray(parsed.iterationRuns) ? parsed.iterationRuns : structuredClone(INITIAL_ITERATIONS),
+          durableWorkflows: Array.isArray(parsed.durableWorkflows) ? parsed.durableWorkflows : structuredClone(INITIAL_WORKFLOWS),
+          approvalGates: Array.isArray(parsed.approvalGates) ? parsed.approvalGates : structuredClone(INITIAL_APPROVAL_GATES),
+          costBudgets: Array.isArray(parsed.costBudgets) ? parsed.costBudgets : structuredClone(INITIAL_COST_BUDGETS),
+          releases: Array.isArray(parsed.releases) ? parsed.releases : structuredClone(INITIAL_RELEASES),
+          improvements: Array.isArray(parsed.improvements) ? parsed.improvements : structuredClone(INITIAL_IMPROVEMENTS),
+          projectGroups: Array.isArray(parsed.projectGroups) ? parsed.projectGroups : structuredClone(INITIAL_PROJECT_GROUPS),
+          repositories: Array.isArray(parsed.repositories) ? parsed.repositories : [],
+          projectRepositoryLinks: Array.isArray(parsed.projectRepositoryLinks) ? parsed.projectRepositoryLinks : [],
+          deployments: Array.isArray(parsed.deployments) ? parsed.deployments : [],
+          domains: Array.isArray(parsed.domains) ? parsed.domains : [],
+          projectServices: Array.isArray(parsed.projectServices) ? parsed.projectServices : [],
+          portfolioAudits: Array.isArray(parsed.portfolioAudits) ? parsed.portfolioAudits : [],
+          batchPlans: Array.isArray(parsed.batchPlans) ? parsed.batchPlans : [],
+          discoverySync: parsed.discoverySync || structuredClone(INITIAL_DISCOVERY_SYNC),
         };
+        ensureMasterPortfolio(merged, buildDefaultReadiness);
         merged.meta = {
           initializedAt: parsed.meta?.initializedAt || new Date().toISOString(),
           mode: 'experience_demo',
-          schemaVersion: '1.2.0',
+          schemaVersion: '1.4.0',
         };
         return merged;
       }
@@ -2034,6 +2084,1596 @@ async function startServer() {
     res.json(job);
   });
 
+  // --- TH61-TH100: AI SOFTWARE FACTORY ---
+
+  // TH61-66: One Command Project Creation (REAL Server-Side Gemini structured analysis)
+  app.post('/api/factory/one-command', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const roleDef = store.roles.find((r) => r.id === role);
+    if (!roleDef?.canRunAiOps) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền chạy One Command AI Factory.` });
+      return;
+    }
+
+    const requestText = String(req.body?.requestText || '').trim();
+    if (requestText.length < 10) {
+      res.status(400).json({ error: 'Vui lòng mô tả ý tưởng hoặc yêu cầu dự án tối thiểu 10 ký tự.' });
+      return;
+    }
+    if (containsPlaintextSecret(requestText)) {
+      res.status(400).json({ error: 'Bị chặn: Không được nhập API key, mật khẩu hoặc token bí mật vào yêu cầu AI.' });
+      return;
+    }
+
+    const geminiBudget = store.costBudgets.find((b) => b.scopeType === 'provider' && b.scopeLabel.toLowerCase().includes('gemini'));
+    if (geminiBudget && geminiBudget.autoStopEnabled && geminiBudget.spentUsd >= geminiBudget.monthlyCapUsd) {
+      res.status(429).json({ error: 'AI Cost Controller đã tự động dừng do chạm trần ngân sách Gemini tháng này.' });
+      return;
+    }
+
+    const schema = {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        code: { type: 'string' },
+        summary: { type: 'string' },
+        market: { type: 'string' },
+        customers: { type: 'string' },
+        competitors: { type: 'string' },
+        businessModel: { type: 'string' },
+        positioning: { type: 'string' },
+        features: { type: 'array', items: { type: 'string' } },
+        businessArch: { type: 'string' },
+        techArch: { type: 'string' },
+        uiUxPlan: { type: 'string' },
+        roadmap: { type: 'array', items: { type: 'string' } },
+        estimatedCostUsd: { type: 'number' },
+        risks: { type: 'array', items: { type: 'string' } },
+        acceptanceCriteria: { type: 'array', items: { type: 'string' } },
+        recommendedServices: { type: 'array', items: { type: 'string' } },
+        recommendedStack: { type: 'array', items: { type: 'string' } },
+      },
+      required: [
+        'title', 'code', 'summary', 'market', 'customers', 'competitors',
+        'businessModel', 'positioning', 'features', 'businessArch', 'techArch',
+        'uiUxPlan', 'roadmap', 'estimatedCostUsd', 'risks', 'acceptanceCriteria',
+        'recommendedServices', 'recommendedStack',
+      ],
+    };
+
+    try {
+      const ai = getGeminiClient();
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          'Bạn là AI Project Director của TIM TECH HUB V1.0. Hãy phân tích yêu cầu phát triển phần mềm và trả về JSON đúng schema bằng tiếng Việt (hoặc theo ngôn ngữ yêu cầu). Thực tế, gọn rõ, không tạo URL/key giả, recommendedServices chỉ dùng ID trong danh sách: github, vercel, supabase, base44, firebase, payos, cloudflare, resend, brevo, gcp, gemini, cloudinary, sentry, upstash, n8n, postiz.',
+        input: `Yêu cầu dự án từ TIM:\n${requestText}`,
+        response_format: { type: 'text', mime_type: 'application/json', schema },
+        store: false,
+      } as Parameters<typeof ai.interactions.create>[0]);
+
+      const raw = (interaction as { output_text?: string }).output_text || '';
+      const parsed = JSON.parse(raw) as Partial<FactoryBlueprint>;
+      const now = new Date().toISOString();
+
+      const validServices = new Set(store.services.map((s) => s.id));
+      const blueprint: FactoryBlueprint = {
+        id: makeId('bp'),
+        requestText,
+        title: String(parsed.title || 'Dự án AI Factory mới').slice(0, 120),
+        code: String(parsed.code || 'TIM-AI').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'TIM-AI',
+        summary: String(parsed.summary || ''),
+        market: String(parsed.market || ''),
+        customers: String(parsed.customers || ''),
+        competitors: String(parsed.competitors || ''),
+        businessModel: String(parsed.businessModel || ''),
+        positioning: String(parsed.positioning || ''),
+        features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
+        businessArch: String(parsed.businessArch || ''),
+        techArch: String(parsed.techArch || ''),
+        uiUxPlan: String(parsed.uiUxPlan || ''),
+        roadmap: Array.isArray(parsed.roadmap) ? parsed.roadmap.map(String) : [],
+        estimatedCostUsd: Number.isFinite(parsed.estimatedCostUsd) ? Math.max(0, Number(parsed.estimatedCostUsd)) : 0,
+        risks: Array.isArray(parsed.risks) ? parsed.risks.map(String) : [],
+        acceptanceCriteria: Array.isArray(parsed.acceptanceCriteria) ? parsed.acceptanceCriteria.map(String) : [],
+        recommendedServices: Array.isArray(parsed.recommendedServices)
+          ? parsed.recommendedServices.map(String).filter((id) => validServices.has(id))
+          : ['github', 'vercel'],
+        recommendedStack: Array.isArray(parsed.recommendedStack) ? parsed.recommendedStack.map(String) : ['TypeScript'],
+        status: 'awaiting_gate01',
+        linkedProjectId: null,
+        modelUsed: 'gemini-helium',
+        createdBy: actor,
+        createdAt: now,
+      };
+
+      store.factoryBlueprints.unshift(blueprint);
+
+      // Auto-queue GATE 01 for human approval
+      const gate: ApprovalGateItem = {
+        id: makeId('gate'),
+        gateCode: 'GATE_01',
+        projectId: null,
+        blueprintId: blueprint.id,
+        title: `Duyệt chiến lược & kiến trúc: ${blueprint.title}`,
+        scopeSummary: blueprint.summary.slice(0, 220),
+        ownerOnly: false,
+        status: 'pending',
+        checklist: [
+          'Xác nhận thị trường, khách hàng & định vị',
+          'Chốt phạm vi tính năng & kiến trúc',
+          `Rà soát chi phí dự kiến ~$${blueprint.estimatedCostUsd}/tháng`,
+        ],
+        requestedBy: 'AI Project Director',
+        requestedAt: now,
+      };
+      store.approvalGates.unshift(gate);
+
+      // Record in AI Knowledge Base
+      store.knowledgeBase.unshift({
+        id: makeId('kb'),
+        projectId: null,
+        kind: 'requirements',
+        title: `One Command Blueprint: ${blueprint.title}`,
+        content: `Yêu cầu gốc: ${requestText}\n\nTóm tắt: ${blueprint.summary}\nMô hình kinh doanh: ${blueprint.businessModel}\nKiến trúc: ${blueprint.techArch}`,
+        source: 'ai_generated',
+        tags: ['OneCommand', blueprint.code],
+        createdBy: 'gemini-helium',
+        createdAt: now,
+      });
+
+      // Track simulated usage on Director agent & Gemini cost rule
+      const director = store.factoryAgents.find((a) => a.id === 'agt-director');
+      if (director) {
+        director.tokenUsage += 4200;
+        director.spentUsd = Number((director.spentUsd + 0.04).toFixed(2));
+        director.lastTask = `Tạo blueprint ${blueprint.code}`;
+        director.lastRunAt = now;
+      }
+      if (geminiBudget) {
+        geminiBudget.tokenCount += 4200;
+        geminiBudget.spentUsd = Number((geminiBudget.spentUsd + 0.04).toFixed(2));
+        geminiBudget.updatedAt = now;
+      }
+
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'factory.one_command_created',
+        resourceType: 'factory',
+        resourceId: blueprint.id,
+        resourceName: blueprint.title,
+        detail: `Sinh blueprint ${blueprint.code} bằng gemini-helium và tạo yêu cầu GATE 01.`,
+        severity: 'info',
+      });
+      saveStore(store);
+      res.status(201).json({ blueprint, gate });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Lỗi phân tích One Command qua Gemini API.';
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'factory.one_command_failed',
+        resourceType: 'factory',
+        resourceId: 'one-command',
+        resourceName: 'One Command Creation',
+        detail: message,
+        severity: 'warning',
+      });
+      saveStore(store);
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Promote blueprint into a real Project 360 + initial SMP01 + workflow
+  app.post('/api/factory/blueprints/:id/promote', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo dự án từ blueprint.` });
+      return;
+    }
+    const bp = store.factoryBlueprints.find((b) => b.id === req.params.id);
+    if (!bp) {
+      res.status(404).json({ error: 'Không tìm thấy blueprint.' });
+      return;
+    }
+    if (bp.linkedProjectId) {
+      res.status(409).json({ error: 'Blueprint này đã được chuyển thành dự án Project 360.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const project: Project = {
+      id: makeId('prj'),
+      code: bp.code,
+      name: bp.title,
+      description: bp.summary,
+      descriptionEn: bp.summary,
+      category: 'AI Factory Project',
+      industry: 'Technology',
+      businessModel: bp.businessModel || 'SaaS',
+      owner: actor,
+      team: [actor],
+      repository: '',
+      domain: '',
+      deploymentUrl: '',
+      techStack: bp.recommendedStack.length ? bp.recommendedStack : ['TypeScript'],
+      environments: ['development', 'experience'],
+      services: bp.recommendedServices.length ? bp.recommendedServices : ['github', 'vercel'],
+      dependencies: [],
+      version: '0.1.0-alpha',
+      status: 'PLANNING',
+      priority: 'high',
+      progress: 15,
+      budgetUsd: Math.max(100, bp.estimatedCostUsd * 12),
+      operatingCostUsd: 0,
+      tags: ['OneCommand', 'AI-Factory'],
+      favorite: true,
+      templateId: 'tpl-custom',
+      docsCount: 1,
+      promptsCount: 1,
+      customFields: [{ key: 'positioning', label: 'Định vị', value: bp.positioning.slice(0, 120) }],
+      lifecycleHistory: [{ from: null, to: 'PLANNING', at: now, by: actor, note: `Khởi tạo từ One Command Blueprint ${bp.code}` }],
+      readiness: buildDefaultReadiness('PLANNING'),
+      isDeleted: false,
+      deletedAt: null,
+      approvalRequiredForProd: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    store.projects.unshift(project);
+    bp.linkedProjectId = project.id;
+    bp.status = 'promoted';
+
+    // Link existing GATE 01 to project
+    for (const g of store.approvalGates) {
+      if (g.blueprintId === bp.id) {
+        g.projectId = project.id;
+        if (g.status === 'pending') {
+          g.status = 'approved';
+          g.decidedBy = actor;
+          g.decidedAt = now;
+          g.decisionNote = 'Chấp thuận tạo hồ sơ Project 360.';
+        }
+      }
+    }
+
+    // Seed SMP01 prompt version
+    const smp: GeneratedPromptVersion = {
+      id: makeId('pv'),
+      projectId: project.id,
+      versionTag: 'SMP01',
+      kind: 'super_mega_prompt',
+      title: `${bp.title} – SMP01`,
+      goal: bp.summary,
+      scope: bp.features,
+      technicalRequirements: [bp.techArch, ...bp.recommendedStack],
+      acceptanceCriteria: bp.acceptanceCriteria,
+      preservationConstraints: ['Không kích hoạt thanh toán thật trước GATE 04', 'Không lưu plaintext secret trong mã nguồn hoặc Knowledge Base'],
+      content: `# ${bp.title} — SMP01\n\n## Mục tiêu\n${bp.summary}\n\n## Phạm vi tính năng\n${bp.features.map((f) => `- ${f}`).join('\n')}\n\n## Kiến trúc kỹ thuật\n${bp.techArch}\n\n## Tiêu chí nghiệm thu\n${bp.acceptanceCriteria.map((c) => `- ${c}`).join('\n')}`,
+      approved: false,
+      modelUsed: bp.modelUsed,
+      createdBy: actor,
+      createdAt: now,
+    };
+    store.promptVersions.unshift(smp);
+
+    // Create durable workflow
+    const wf: DurableWorkflow = {
+      id: makeId('wf'),
+      projectId: project.id,
+      title: `One Command Pipeline: ${bp.title}`,
+      pipeline: [
+        'Requirements & Blueprint',
+        'GATE 01 – Strategy Approval',
+        'SMP01 Prompt Generation',
+        'Dev Branch Coding Handoff',
+        'Vercel Preview & QA',
+        'GATE 02 – UX & Business',
+        'GATE 03 – Services & Cost',
+        'GATE 04 – Production Go Live',
+      ],
+      currentStep: 2,
+      status: 'queued',
+      checkpointNote: 'Đã duyệt GATE 01 và khởi tạo SMP01 — sẵn sàng chuyển sang phát triển dev branch.',
+      idempotencyKey: `wf-${bp.code.toLowerCase()}-${Date.now().toString(36)}`,
+      retryCount: 0,
+      maxRetries: 3,
+      timeoutSec: 300,
+      logs: [
+        { at: now, message: `Tạo dự án ${project.code} từ Blueprint ${bp.id}.` },
+        { at: now, message: 'Khởi tạo SMP01 tự động và gắn vào Knowledge Base.' },
+      ],
+      simulated: true,
+      createdBy: actor,
+      updatedAt: now,
+    };
+    store.durableWorkflows.unshift(wf);
+
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'factory.blueprint_promoted',
+      resourceType: 'factory',
+      resourceId: project.id,
+      resourceName: project.name,
+      detail: `Chuyển Blueprint ${bp.code} thành Project 360, sinh SMP01 và Durable Workflow.`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.status(201).json({ project, prompt: smp, workflow: wf });
+  });
+
+  // TH67-69: Multi-Agent Control Center
+  app.put('/api/factory/agents/:id', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền điều chỉnh agent.` });
+      return;
+    }
+    const agent = store.factoryAgents.find((a) => a.id === req.params.id);
+    if (!agent) {
+      res.status(404).json({ error: 'Không tìm thấy agent.' });
+      return;
+    }
+    if (typeof req.body?.enabled === 'boolean') {
+      agent.enabled = req.body.enabled;
+      agent.status = agent.enabled ? 'ready' : 'paused';
+    }
+    if (Number.isFinite(req.body?.budgetUsd)) {
+      agent.budgetUsd = Math.max(0, Number(req.body.budgetUsd));
+      if (agent.spentUsd >= agent.budgetUsd && agent.budgetUsd > 0) {
+        agent.status = 'budget_stopped';
+      }
+    }
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'factory.agent_updated',
+      resourceType: 'factory',
+      resourceId: agent.id,
+      resourceName: agent.name,
+      detail: `Cập nhật ${agent.name}: enabled=${agent.enabled}, budget=$${agent.budgetUsd}.`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json(agent);
+  });
+
+  // TH70-72: Per-Project AI Knowledge Base (secret-guarded)
+  app.post('/api/factory/knowledge', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền thêm vào Knowledge Base.` });
+      return;
+    }
+    const title = String(req.body?.title || '').trim();
+    const content = String(req.body?.content || '').trim();
+    if (!title || !content) {
+      res.status(400).json({ error: 'Tiêu đề và nội dung là bắt buộc.' });
+      return;
+    }
+    if (containsPlaintextSecret(content) || containsPlaintextSecret(title)) {
+      res.status(400).json({
+        error: 'Bị chặn: Phát hiện chuỗi giống API key, token hoặc thông tin nhạy cảm. Không được lưu bí mật trong Knowledge Base.',
+      });
+      return;
+    }
+    const entry: KnowledgeEntry = {
+      id: makeId('kb'),
+      projectId: req.body?.projectId || null,
+      kind: req.body?.kind || 'doc',
+      title,
+      content,
+      source: req.body?.source || 'manual_import',
+      tags: Array.isArray(req.body?.tags) ? req.body.tags.map(String) : [],
+      createdBy: actor,
+      createdAt: new Date().toISOString(),
+    };
+    store.knowledgeBase.unshift(entry);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'knowledge.created',
+      resourceType: 'knowledge',
+      resourceId: entry.id,
+      resourceName: entry.title,
+      detail: `Lưu mục "${entry.kind}" vào AI Knowledge Base (đã qua bộ lọc bí mật).`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.status(201).json(entry);
+  });
+
+  app.delete('/api/factory/knowledge/:id', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền xóa mục Knowledge Base.` });
+      return;
+    }
+    const idx = store.knowledgeBase.findIndex((k) => k.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Không tìm thấy mục kiến thức.' });
+      return;
+    }
+    const [removed] = store.knowledgeBase.splice(idx, 1);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'knowledge.deleted',
+      resourceType: 'knowledge',
+      resourceId: removed.id,
+      resourceName: removed.title,
+      detail: 'Gỡ mục khỏi AI Knowledge Base.',
+      severity: 'warning',
+    });
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  // TH73-74: AI Prompt Engine (versioned SMP01, SMP02, ... via REAL Gemini)
+  app.post('/api/factory/prompts/generate', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const roleDef = store.roles.find((r) => r.id === role);
+    if (!roleDef?.canRunAiOps) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền sinh prompt bằng AI.` });
+      return;
+    }
+    const projectId = req.body?.projectId || null;
+    const goal = String(req.body?.goal || '').trim();
+    const kind = (req.body?.kind || 'super_mega_prompt') as GeneratedPromptVersion['kind'];
+    if (!goal) {
+      res.status(400).json({ error: 'Mục tiêu prompt là bắt buộc.' });
+      return;
+    }
+    if (containsPlaintextSecret(goal)) {
+      res.status(400).json({ error: 'Bị chặn: Không đưa bí mật hoặc API key vào yêu cầu sinh prompt.' });
+      return;
+    }
+
+    const project = projectId ? store.projects.find((p) => p.id === projectId) : null;
+    const existingCount = store.promptVersions.filter((pv) => pv.projectId === projectId).length;
+    const versionTag = `SMP${String(existingCount + 1).padStart(2, '0')}`;
+    const kbContext = store.knowledgeBase
+      .filter((k) => k.projectId === projectId || k.projectId === null)
+      .slice(0, 4)
+      .map((k) => `- [${k.kind}] ${k.title}: ${k.content.slice(0, 180)}`)
+      .join('\n');
+
+    try {
+      const ai = getGeminiClient();
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          'Bạn là Prompt Engineer của TIM TECH HUB V1.0. Hãy soạn một Super Mega Prompt hoàn chỉnh bằng tiếng Việt có cấu trúc rõ ràng gồm: Mục tiêu, Phạm vi tính năng, Yêu cầu kỹ thuật, Tiêu chí nghiệm thu, và Điều kiện bảo toàn tính năng hiện có. Không bịa URL/key thật.',
+        input: [
+          `Phiên bản: ${versionTag} (${kind})`,
+          project ? `Dự án: ${project.name} (${project.code}) — Stack: ${project.techStack.join(', ')}` : 'Phạm vi: Hệ sinh thái TIM',
+          `Mục tiêu mới:\n${goal}`,
+          kbContext ? `Ngữ cảnh Knowledge Base:\n${kbContext}` : '',
+        ].filter(Boolean).join('\n\n'),
+        store: false,
+      });
+
+      const content = interaction.output_text || '';
+      const now = new Date().toISOString();
+      const pv: GeneratedPromptVersion = {
+        id: makeId('pv'),
+        projectId,
+        versionTag,
+        kind,
+        title: `${project ? project.name : 'TIM Ecosystem'} – ${versionTag}`,
+        goal,
+        scope: [goal],
+        technicalRequirements: project?.techStack || ['TypeScript'],
+        acceptanceCriteria: ['Hoàn thành đúng mục tiêu đã duyệt', 'Không phát sinh lỗi TypeScript / build', 'Không lộ bí mật'],
+        preservationConstraints: ['Bảo toàn toàn bộ tính năng đang hoạt động của phiên bản trước', 'Không tự động triển khai Production trước GATE 04'],
+        content,
+        approved: false,
+        modelUsed: 'gemini-helium',
+        createdBy: actor,
+        createdAt: now,
+      };
+      store.promptVersions.unshift(pv);
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'factory.prompt_generated',
+        resourceType: 'factory',
+        resourceId: pv.id,
+        resourceName: pv.title,
+        detail: `Sinh ${versionTag} bằng gemini-helium từ Project 360 + Knowledge Base.`,
+        severity: 'info',
+      });
+      saveStore(store);
+      res.status(201).json(pv);
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Lỗi gọi Gemini Prompt Engine.' });
+    }
+  });
+
+  // TH75-78: AI Dev Gateway honest status check
+  app.post('/api/factory/dev-gateways/:id/test', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const gw = store.devGateways.find((g) => g.id === req.params.id);
+    if (!gw) {
+      res.status(404).json({ error: 'Không tìm thấy Dev Gateway.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    gw.lastCheckedAt = now;
+    if (gw.id === 'gw-gemini') {
+      const ok = Boolean(process.env.GEMINI_API_KEY);
+      gw.status = ok ? 'server_configured' : 'not_connected';
+      gw.lastCheckMessage = ok
+        ? 'Biến môi trường GEMINI_API_KEY phía máy chủ đang sẵn sàng.'
+        : 'Chưa phát hiện GEMINI_API_KEY trên máy chủ.';
+    } else if (gw.id === 'gw-aistudio') {
+      gw.status = 'manual_handoff';
+      gw.lastCheckMessage = 'Chuyển giao thủ công: sao chép SMP prompt từ Prompt Engine để dán vào Google AI Studio.';
+    } else {
+      gw.status = 'not_connected';
+      gw.lastCheckMessage = 'Chưa cấp quyền API/App. Không giả lập kết nối thành công.';
+    }
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'factory.gateway_tested',
+      resourceType: 'factory',
+      resourceId: gw.id,
+      resourceName: gw.name,
+      detail: gw.lastCheckMessage || '',
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json(gw);
+  });
+
+  // TH81-83: Bounded AI Auto Iteration Engine (NEVER infinite!)
+  app.post('/api/factory/iterations/:id/step', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền chạy vòng lặp cải tiến.` });
+      return;
+    }
+    const run = store.iterationRuns.find((r) => r.id === req.params.id);
+    if (!run) {
+      res.status(404).json({ error: 'Không tìm thấy phiên Auto Iteration.' });
+      return;
+    }
+    if (req.body?.action === 'pause') {
+      run.status = 'paused';
+      run.stopReason = 'Tạm dừng theo yêu cầu TIM.';
+      run.updatedAt = new Date().toISOString();
+      saveStore(store);
+      res.json(run);
+      return;
+    }
+    if (run.currentRound >= run.maxRounds) {
+      run.status = 'stopped_max_rounds';
+      run.stopReason = `Đã đạt giới hạn tối đa ${run.maxRounds} vòng lặp (chống lặp vô hạn).`;
+      run.updatedAt = new Date().toISOString();
+      saveStore(store);
+      res.status(409).json({ error: run.stopReason, run });
+      return;
+    }
+    const estCost = 2.4;
+    if (run.spentUsd + estCost > run.budgetCapUsd) {
+      run.status = 'stopped_budget';
+      run.stopReason = `Tự động dừng: vòng tiếp theo ($${estCost}) vượt trần ngân sách $${run.budgetCapUsd}.`;
+      run.updatedAt = new Date().toISOString();
+      saveStore(store);
+      res.status(429).json({ error: run.stopReason, run });
+      return;
+    }
+
+    const nextRound = run.currentRound + 1;
+    const now = new Date().toISOString();
+    run.currentRound = nextRound;
+    run.spentUsd = Number((run.spentUsd + estCost).toFixed(2));
+    run.rounds.push({
+      round: nextRound,
+      stageSummary: 'PROMPT → DEV SPEC → BUILD → PREVIEW → REVIEW → TEST (Mô phỏng)',
+      requirementsDiff: nextRound >= run.maxRounds
+        ? 'Đã hoàn tất đối chiếu các tiêu chí chính trên Preview mô phỏng; chờ Gate 02.'
+        : `Vòng ${nextRound}: đã bổ sung xử lý lỗi vòng trước, còn lại hạng mục tối ưu hiệu năng.`,
+      missingFeatures: nextRound >= run.maxRounds ? [] : ['Xác minh tải đồng thời trên Staging thật'],
+      errorsFound: nextRound >= run.maxRounds ? [] : ['Thiếu test tích hợp cho nhánh timeout webhook'],
+      securityNotes: ['Chưa phát hiện plaintext secret', 'Chặn push trực tiếp lên Production'],
+      perfNotes: ['Đề xuất tách bundle biểu đồ để giảm kích thước tải đầu'],
+      upgradePrompt: `SMP0${nextRound + 1}: Hoàn thiện tiêu chí vòng ${nextRound}, giữ nguyên tính năng đã nghiệm thu và trình GATE 02.`,
+      costUsd: estCost,
+      tokens: 79200,
+      at: now,
+    });
+    run.status = nextRound >= run.maxRounds ? 'awaiting_approval' : 'ready';
+    run.stopReason = nextRound >= run.maxRounds
+      ? 'Đã chạm giới hạn vòng và chuyển sang chờ TIM phê duyệt GATE 02.'
+      : '';
+    run.updatedAt = now;
+
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'factory.iteration_step',
+      resourceType: 'factory',
+      resourceId: run.id,
+      resourceName: run.title,
+      detail: `Chạy vòng mô phỏng ${nextRound}/${run.maxRounds} (chi phí $${run.spentUsd}/$${run.budgetCapUsd}).`,
+      severity: 'info',
+      simulated: true,
+    });
+    saveStore(store);
+    res.json(run);
+  });
+
+  // TH84-87: Durable Workflow Engine
+  app.post('/api/factory/workflows', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo quy trình.` });
+      return;
+    }
+    const title = String(req.body?.title || '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Tên quy trình là bắt buộc.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    const wf: DurableWorkflow = {
+      id: makeId('wf'),
+      projectId: req.body?.projectId || null,
+      title,
+      pipeline: ['Requirements', 'GATE 01', 'Prompt Engine', 'Dev Build', 'Preview Test', 'GATE 02', 'GATE 03', 'GATE 04'],
+      currentStep: 0,
+      status: 'queued',
+      checkpointNote: 'Mới đưa vào hàng đợi bền vững.',
+      idempotencyKey: `wf-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
+      retryCount: 0,
+      maxRetries: 3,
+      timeoutSec: 300,
+      logs: [{ at: now, message: `Khởi tạo quy trình "${title}".` }],
+      simulated: true,
+      createdBy: actor,
+      updatedAt: now,
+    };
+    store.durableWorkflows.unshift(wf);
+    saveStore(store);
+    res.status(201).json(wf);
+  });
+
+  app.post('/api/factory/workflows/:id/action', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const wf = store.durableWorkflows.find((w) => w.id === req.params.id);
+    if (!wf) {
+      res.status(404).json({ error: 'Không tìm thấy quy trình.' });
+      return;
+    }
+    const action = req.body?.action as 'advance' | 'pause' | 'resume' | 'retry' | 'cancel' | 'recover';
+    const now = new Date().toISOString();
+
+    if (action === 'advance') {
+      if (wf.currentStep < wf.pipeline.length - 1) {
+        wf.currentStep++;
+        const stepName = wf.pipeline[wf.currentStep];
+        if (stepName.includes('GATE')) {
+          wf.status = 'checkpoint';
+          wf.checkpointNote = `Dừng tại ${stepName} chờ phê duyệt con người.`;
+        } else {
+          wf.status = 'running';
+          wf.checkpointNote = `Đang ở bước ${stepName} (mô phỏng).`;
+        }
+        wf.logs.push({ at: now, message: `Tiến tới bước ${wf.currentStep + 1}/${wf.pipeline.length}: ${stepName}.` });
+      } else {
+        wf.status = 'completed';
+        wf.checkpointNote = 'Hoàn tất toàn bộ pipeline mô phỏng.';
+        wf.logs.push({ at: now, message: 'Pipeline hoàn tất (mô phỏng).' });
+      }
+    } else if (action === 'pause') {
+      wf.status = 'paused';
+      wf.checkpointNote = 'Đã tạm dừng an toàn theo yêu cầu.';
+      wf.logs.push({ at: now, message: `Tạm dừng bởi ${actor}.` });
+    } else if (action === 'resume') {
+      wf.status = 'running';
+      wf.checkpointNote = `Tiếp tục từ bước ${wf.currentStep + 1}: ${wf.pipeline[wf.currentStep]}.`;
+      wf.logs.push({ at: now, message: `Tiếp tục chạy từ checkpoint bởi ${actor}.` });
+    } else if (action === 'retry') {
+      wf.retryCount = Math.min(wf.maxRetries, wf.retryCount + 1);
+      wf.status = 'running';
+      wf.checkpointNote = `Thử lại lần ${wf.retryCount}/${wf.maxRetries} (idempotency: ${wf.idempotencyKey}).`;
+      wf.logs.push({ at: now, message: wf.checkpointNote });
+    } else if (action === 'cancel') {
+      wf.status = 'cancelled';
+      wf.checkpointNote = 'Đã hủy quy trình.';
+      wf.logs.push({ at: now, message: `Hủy quy trình bởi ${actor}.` });
+    } else if (action === 'recover') {
+      wf.status = 'checkpoint';
+      wf.checkpointNote = `Khôi phục trạng thái bền vững tại bước ${wf.currentStep + 1}.`;
+      wf.logs.push({ at: now, message: 'Khôi phục checkpoint thành công sau gián đoạn.' });
+    }
+    wf.updatedAt = now;
+    appendAudit(store, {
+      actor,
+      role,
+      action: `workflow.${action}`,
+      resourceType: 'workflow',
+      resourceId: wf.id,
+      resourceName: wf.title,
+      detail: wf.checkpointNote,
+      severity: action === 'cancel' ? 'warning' : 'info',
+      simulated: true,
+    });
+    saveStore(store);
+    res.json(wf);
+  });
+
+  // TH88-91: 4-Gate Human Approval Gateway
+  app.post('/api/factory/gates/:id/decide', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const gate = store.approvalGates.find((g) => g.id === req.params.id);
+    if (!gate) {
+      res.status(404).json({ error: 'Không tìm thấy cổng phê duyệt.' });
+      return;
+    }
+    const decision = req.body?.decision as GateDecisionStatus;
+    const note = String(req.body?.note || '').trim();
+    const allowed: GateDecisionStatus[] = ['approved', 'rejected', 'changes_requested', 'paused', 'cancelled'];
+    if (!allowed.includes(decision)) {
+      res.status(400).json({ error: 'Quyết định không hợp lệ.' });
+      return;
+    }
+    if ((gate.ownerOnly || gate.gateCode === 'GATE_03' || gate.gateCode === 'GATE_04') && role !== 'owner') {
+      res.status(403).json({
+        error: `Cổng ${gate.gateCode} yêu cầu quyền Chủ sở hữu (Owner) để phê duyệt hoặc từ chối.`,
+      });
+      return;
+    }
+    gate.status = decision;
+    gate.decidedBy = actor;
+    gate.decidedAt = new Date().toISOString();
+    gate.decisionNote = note;
+
+    // Sync linked release if GATE 04 approved
+    if (gate.gateCode === 'GATE_04' && gate.projectId && decision === 'approved') {
+      const rel = store.releases.find((r) => r.projectId === gate.projectId && r.status === 'awaiting_gate04');
+      if (rel) {
+        rel.status = 'approved_for_release';
+        rel.updatedAt = gate.decidedAt;
+      }
+    }
+
+    appendAudit(store, {
+      actor,
+      role,
+      action: `gate.${gate.gateCode.toLowerCase()}_${decision}`,
+      resourceType: 'approval',
+      resourceId: gate.id,
+      resourceName: gate.title,
+      detail: `${gate.gateCode}: ${decision}${note ? ` — ${note}` : ''}`,
+      severity: gate.gateCode === 'GATE_04' ? 'critical' : 'warning',
+    });
+    saveStore(store);
+    res.json(gate);
+  });
+
+  // TH92-94: AI Cost Controller
+  app.put('/api/factory/costs/:id', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (role !== 'owner' && role !== 'administrator') {
+      res.status(403).json({ error: 'Chỉ Chủ sở hữu hoặc Quản trị viên mới được chỉnh trần ngân sách AI.' });
+      return;
+    }
+    const rule = store.costBudgets.find((c) => c.id === req.params.id);
+    if (!rule) {
+      res.status(404).json({ error: 'Không tìm thấy quy tắc ngân sách.' });
+      return;
+    }
+    if (Number.isFinite(req.body?.monthlyCapUsd)) {
+      rule.monthlyCapUsd = Math.max(0, Number(req.body.monthlyCapUsd));
+    }
+    if (typeof req.body?.autoStopEnabled === 'boolean') {
+      rule.autoStopEnabled = req.body.autoStopEnabled;
+    }
+    rule.updatedAt = new Date().toISOString();
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'factory.budget_updated',
+      resourceType: 'factory',
+      resourceId: rule.id,
+      resourceName: rule.scopeLabel,
+      detail: `Cập nhật trần ngân sách $${rule.monthlyCapUsd}/tháng (auto-stop: ${rule.autoStopEnabled}). Không tự nâng cấp gói trả phí.`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json(rule);
+  });
+
+  // TH95-99: Production Release Engine & Continuous Improvement
+  app.post('/api/factory/releases/prepare', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo bản phát hành.` });
+      return;
+    }
+    const projectId = String(req.body?.projectId || '');
+    const project = store.projects.find((p) => p.id === projectId);
+    if (!project) {
+      res.status(404).json({ error: 'Không tìm thấy dự án.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    const version = String(req.body?.version || '1.0.0-rc1').trim();
+    const rel: ReleaseRecord = {
+      id: makeId('relrec'),
+      projectId,
+      version,
+      environment: req.body?.environment === 'production' ? 'production' : 'preview',
+      branch: String(req.body?.branch || `release/${version}`).trim(),
+      readinessScore: project.progress,
+      rollbackPlan: String(req.body?.rollbackPlan || 'Khôi phục về bản deployment ổn định trước đó và kiểm tra DB snapshot.'),
+      monitoringChecks: ['API health check', 'Secret exposure scan', 'GATE 04 sign-off'],
+      status: req.body?.environment === 'production' ? 'awaiting_gate04' : 'preview_ready',
+      simulated: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.releases.unshift(rel);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'release.prepared',
+      resourceType: 'release',
+      resourceId: rel.id,
+      resourceName: `${project.name} ${rel.version}`,
+      detail: `Chuẩn bị phát hành (${rel.environment}) — chưa tự triển khai Production khi thiếu GATE 04.`,
+      severity: rel.environment === 'production' ? 'warning' : 'info',
+      simulated: true,
+    });
+    saveStore(store);
+    res.status(201).json(rel);
+  });
+
+  app.post('/api/factory/improvements/:id/action', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const imp = store.improvements.find((i) => i.id === req.params.id);
+    if (!imp) {
+      res.status(404).json({ error: 'Không tìm thấy đề xuất cải tiến.' });
+      return;
+    }
+    const action = req.body?.action as 'approve_dev' | 'dismiss';
+    if (action === 'approve_dev' && imp.targetEnv === 'production') {
+      res.status(403).json({
+        error: 'Thay đổi Production rủi ro cao không được tự chạy — bắt buộc đi qua cổng GATE 04.',
+      });
+      return;
+    }
+    imp.status = action === 'approve_dev' ? 'approved_dev' : 'dismissed';
+    appendAudit(store, {
+      actor,
+      role,
+      action: `improvement.${action}`,
+      resourceType: 'release',
+      resourceId: imp.id,
+      resourceName: imp.title,
+      detail: action === 'approve_dev' ? 'Chấp thuận áp dụng an toàn trên nhánh development.' : 'Bỏ qua đề xuất cải tiến.',
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json(imp);
+  });
+
+  // --- MASTER PROJECT PORTFOLIO (TIM001-TIM044 & AUTO DISCOVERY) ---
+
+  // Helper: propose project-repository links based on ecosystem mapping rules
+  function computeRepoMappings(targetStore: HubStore, actor: string): number {
+    const now = new Date().toISOString();
+    const existingPair = new Set(
+      targetStore.projectRepositoryLinks.map((l) => `${l.projectId}:${l.repositoryId}`)
+    );
+
+    const findProjectByCode = (code: string) =>
+      targetStore.projects.find((p) => p.code.toUpperCase() === code && !p.isDeleted);
+
+    const rules: Array<{ code: string; test: (name: string, desc: string) => boolean; role: ProjectRepositoryLink['role']; confidence: number; reason: string }> = [
+      { code: 'TIM009', test: (n) => /roar/i.test(n), role: 'version', confidence: 90, reason: 'Nhóm phiên bản ROAR Coffee vào hệ sinh thái ROAR Coffee (TIM009).' },
+      { code: 'TIM005', test: (n) => /nexo[-_ ]?one|nexoone[-_ ]?asia/i.test(n), role: 'needs_verification', confidence: 88, reason: 'Ứng viên NEXO-One / NEXOONE-ASIA — chờ xác minh vai trò từng repo.' },
+      { code: 'TIM024', test: (n) => /socialflow|socivi/i.test(n), role: 'version', confidence: 90, reason: 'Nhóm SocialFlow / SocialFlowV1 / SocialFlow-V1.1 và SOCIVI vào SOCIVI (TIM024).' },
+      { code: 'TIM026', test: (n) => /kairo[-_ ]?v1|imix/i.test(n), role: 'needs_verification', confidence: 78, reason: 'Liên kết Kairo-V1 với iMix — cần xác minh trước khi chốt.' },
+      { code: 'TIM004', test: (n) => /vinaoffice[-_ ]?suite|nexo[-_ ]?vinaoffice/i.test(n), role: 'primary', confidence: 92, reason: 'Khớp tên bộ NEXO VinaOffice Suite.' },
+      { code: 'TIM002', test: (n) => /nexo[-_ ]?erp/i.test(n), role: 'primary', confidence: 92, reason: 'Khớp tên NEXO ERP.' },
+      { code: 'TIM003', test: (n) => /vinaoffice/i.test(n) && !/suite|nexo/i.test(n), role: 'primary', confidence: 88, reason: 'Khớp tên VinaOffice.' },
+      { code: 'TIM016', test: (n) => /nestra[-_ ]?pro/i.test(n), role: 'primary', confidence: 92, reason: 'Giữ tách biệt NESTRA Pro (TIM016) liên kết với NESTRA.' },
+      { code: 'TIM015', test: (n) => /nestra/i.test(n) && !/pro/i.test(n), role: 'primary', confidence: 88, reason: 'Khớp tên NESTRA (TIM015).' },
+      { code: 'TIM018', test: (n) => /ntrip[-_ ]?pro/i.test(n), role: 'primary', confidence: 92, reason: 'Giữ tách biệt NTRIP Pro (TIM018) liên kết với NTRIP.' },
+      { code: 'TIM017', test: (n) => /ntrip/i.test(n) && !/pro/i.test(n), role: 'primary', confidence: 88, reason: 'Khớp tên NTRIP (TIM017).' },
+    ];
+
+    let created = 0;
+    for (const repo of targetStore.repositories) {
+      let matched = false;
+      const rn = repo.name;
+      const rd = `${repo.description} ${repo.readmeSnippet}`;
+
+      for (const rule of rules) {
+        if (rule.test(rn, rd)) {
+          const prj = findProjectByCode(rule.code);
+          if (prj && !existingPair.has(`${prj.id}:${repo.id}`)) {
+            targetStore.projectRepositoryLinks.unshift({
+              id: makeId('prl'),
+              projectId: prj.id,
+              repositoryId: repo.id,
+              role: rule.role,
+              confidence: rule.confidence,
+              status: rule.role === 'needs_verification' ? 'suggested' : 'suggested',
+              reason: rule.reason,
+              updatedBy: actor,
+              updatedAt: now,
+            });
+            existingPair.add(`${prj.id}:${repo.id}`);
+            created++;
+          }
+          matched = true;
+          break;
+        }
+      }
+
+      if (!matched) {
+        const normRepo = rn.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (normRepo.length >= 3) {
+          for (const prj of targetStore.projects) {
+            if (prj.isDeleted) continue;
+            const normPrj = prj.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (normPrj.length >= 3 && (normRepo.includes(normPrj) || normPrj.includes(normRepo))) {
+              if (!existingPair.has(`${prj.id}:${repo.id}`)) {
+                targetStore.projectRepositoryLinks.unshift({
+                  id: makeId('prl'),
+                  projectId: prj.id,
+                  repositoryId: repo.id,
+                  role: 'needs_verification',
+                  confidence: 70,
+                  status: 'suggested',
+                  reason: `Đề xuất tự động do tương đồng tên "${repo.name}" ↔ "${prj.name}".`,
+                  updatedBy: actor,
+                  updatedAt: now,
+                });
+                existingPair.add(`${prj.id}:${repo.id}`);
+                created++;
+              }
+              break;
+            }
+          }
+        }
+      }
+    }
+    return created;
+  }
+
+  // Idempotent Master 44 refresh (never overwrites user-edited projects)
+  app.post('/api/portfolio/sync-master-44', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const before = store.projects.length;
+    ensureMasterPortfolio(store, buildDefaultReadiness);
+    const added = store.projects.length - before;
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'portfolio.master_44_synced',
+      resourceType: 'project',
+      resourceId: 'master-44',
+      resourceName: 'TIM001–TIM044',
+      detail: `Đồng bộ idempotent danh mục chuẩn: thêm mới ${added} hồ sơ, giữ nguyên toàn bộ dữ liệu người dùng đã chỉnh sửa.`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json({ added, total: store.projects.filter((p) => !p.isDeleted).length });
+  });
+
+  // Real paginated GitHub Auto Discovery (NO 84 cap; incremental sync)
+  app.post('/api/portfolio/github/discover', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền đồng bộ GitHub.` });
+      return;
+    }
+
+    const owner = String(req.body?.owner || store.discoverySync.github.owner || 'taminhnghia')
+      .trim()
+      .replace(/[^A-Za-z0-9\-_]/g, '') || 'taminhnghia';
+    const token = process.env.GITHUB_TOKEN || '';
+    const scope: 'authenticated' | 'public_only' = token ? 'authenticated' : 'public_only';
+
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'TIM-TECH-HUB-V1',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    try {
+      const fetched: Array<Record<string, unknown>> = [];
+      let page = 1;
+      const maxPages = 30; // safety guard (up to 3,000 repos — far above 84)
+      while (page <= maxPages) {
+        const endpoint = token
+          ? `https://api.github.com/user/repos?per_page=100&page=${page}&sort=updated&affiliation=owner,collaborator,organization_member`
+          : `https://api.github.com/users/${encodeURIComponent(owner)}/repos?per_page=100&page=${page}&sort=updated`;
+        const ghRes = await fetch(endpoint, { headers });
+        if (!ghRes.ok) {
+          const text = await ghRes.text();
+          throw new Error(`GitHub API HTTP ${ghRes.status}: ${text.slice(0, 180)}`);
+        }
+        const batch = (await ghRes.json()) as Array<Record<string, unknown>>;
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        fetched.push(...batch);
+        if (batch.length < 100) break;
+        page++;
+      }
+
+      const now = new Date().toISOString();
+      let added = 0;
+      let updated = 0;
+      let unchanged = 0;
+
+      for (const r of fetched) {
+        const ghId = Number(r.id || 0) || null;
+        const fullName = String(r.full_name || `${owner}/${r.name}`);
+        const pushedAt = r.pushed_at ? String(r.pushed_at) : null;
+        const updatedAt = r.updated_at ? String(r.updated_at) : now;
+        const existing = store.repositories.find(
+          (x) => (ghId && x.githubRepoId === ghId) || x.fullName.toLowerCase() === fullName.toLowerCase()
+        );
+
+        const nextRecord: RepositoryRecord = {
+          id: existing?.id || makeId('repo'),
+          githubRepoId: ghId,
+          owner: String((r.owner as { login?: string } | undefined)?.login || owner),
+          name: String(r.name || ''),
+          fullName,
+          url: String(r.html_url || ''),
+          defaultBranch: String(r.default_branch || 'main'),
+          visibility: r.private ? 'private' : 'public',
+          language: String(r.language || 'Unknown'),
+          description: String(r.description || ''),
+          latestCommitSha: existing?.latestCommitSha || '',
+          pushedAt,
+          updatedAt,
+          readmeSnippet: existing?.readmeSnippet || String(r.description || ''),
+          workflowsCount: existing?.workflowsCount || 0,
+          buildStatus: existing?.buildStatus || 'unknown',
+          source: 'github_api',
+          syncedAt: now,
+        };
+
+        if (!existing) {
+          store.repositories.unshift(nextRecord);
+          added++;
+        } else if (existing.updatedAt !== updatedAt || existing.pushedAt !== pushedAt || existing.description !== nextRecord.description) {
+          Object.assign(existing, nextRecord);
+          updated++;
+        } else {
+          existing.syncedAt = now;
+          unchanged++;
+        }
+      }
+
+      const mappedCount = computeRepoMappings(store, actor);
+
+      store.discoverySync.github = {
+        owner,
+        lastSyncedAt: now,
+        scope,
+        repoCount: store.repositories.length,
+        added,
+        updated,
+        unchanged,
+        lastMessage:
+          scope === 'authenticated'
+            ? `Đồng bộ thành công ${fetched.length} repo (gồm private) qua phân trang. +${added} mới, ${updated} cập nhật, ${unchanged} giữ nguyên, đề xuất ${mappedCount} liên kết.`
+            : `Đồng bộ ${fetched.length} public repo của ${owner} (chưa có GITHUB_TOKEN máy chủ cho private repo). +${added} mới, ${updated} cập nhật, ${unchanged} giữ nguyên, đề xuất ${mappedCount} liên kết.`,
+      };
+
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'portfolio.github_discovered',
+        resourceType: 'service',
+        resourceId: 'github',
+        resourceName: `GitHub Discovery (${owner})`,
+        detail: store.discoverySync.github.lastMessage,
+        severity: 'info',
+      });
+      saveStore(store);
+      res.json({ sync: store.discoverySync.github, mappedCount, totalRepos: store.repositories.length });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể truy cập GitHub API.';
+      store.discoverySync.github.lastMessage = `Chưa đồng bộ được từ GitHub API: ${msg}`;
+      saveStore(store);
+      res.status(502).json({ error: store.discoverySync.github.lastMessage });
+    }
+  });
+
+  // Manual trigger to re-run project-repository mapping suggestions
+  app.post('/api/portfolio/auto-map', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const created = computeRepoMappings(store, actor);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'portfolio.auto_mapped',
+      resourceType: 'project',
+      resourceId: 'repo-mapping',
+      resourceName: 'Project-Repository Mapping',
+      detail: `Tạo ${created} đề xuất liên kết mới (không xóa/merge/archive repo bên ngoài).`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json({ created, totalLinks: store.projectRepositoryLinks.length });
+  });
+
+  // Verify or reject a repository link
+  app.post('/api/portfolio/links/:id/decide', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền xác minh liên kết repository.` });
+      return;
+    }
+    const link = store.projectRepositoryLinks.find((l) => l.id === req.params.id);
+    if (!link) {
+      res.status(404).json({ error: 'Không tìm thấy liên kết repository.' });
+      return;
+    }
+    if (req.body?.status === 'verified' || req.body?.status === 'rejected' || req.body?.status === 'suggested') {
+      link.status = req.body.status;
+    }
+    if (req.body?.role) {
+      link.role = req.body.role;
+    }
+    link.updatedBy = actor;
+    link.updatedAt = new Date().toISOString();
+    appendAudit(store, {
+      actor,
+      role,
+      action: `portfolio.link_${link.status}`,
+      resourceType: 'project',
+      resourceId: link.projectId,
+      resourceName: link.id,
+      detail: `Cập nhật trạng thái liên kết repo: ${link.status} (${link.role}).`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json(link);
+  });
+
+  // Honest Vercel Auto Discovery (requires server-side VERCEL_TOKEN; reads env NAMES ONLY)
+  app.post('/api/portfolio/vercel/discover', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền đồng bộ Vercel.` });
+      return;
+    }
+    const token = process.env.VERCEL_TOKEN || '';
+    if (!token) {
+      store.discoverySync.vercel = {
+        lastSyncedAt: new Date().toISOString(),
+        status: 'not_connected',
+        projectCount: store.deployments.length,
+        lastMessage: 'Chưa cấu hình VERCEL_TOKEN phía máy chủ. Hệ thống giữ trạng thái trung thực (không giả lập Vercel projects).',
+      };
+      saveStore(store);
+      res.status(200).json({ connected: false, sync: store.discoverySync.vercel });
+      return;
+    }
+
+    try {
+      const collected: Array<Record<string, unknown>> = [];
+      let until: number | undefined;
+      for (let i = 0; i < 10; i++) {
+        const url = `https://api.vercel.com/v9/projects?limit=100${until ? `&until=${until}` : ''}`;
+        const vr = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+        if (!vr.ok) {
+          throw new Error(`Vercel API HTTP ${vr.status}`);
+        }
+        const data = (await vr.json()) as { projects?: Array<Record<string, unknown>>; pagination?: { next?: number } };
+        const batch = Array.isArray(data.projects) ? data.projects : [];
+        collected.push(...batch);
+        if (!data.pagination?.next || batch.length === 0) break;
+        until = data.pagination.next;
+      }
+
+      const now = new Date().toISOString();
+      for (const vp of collected) {
+        const vId = String(vp.id || '');
+        const vName = String(vp.name || '');
+        const link = vp.link as { repo?: string; org?: string } | undefined;
+        const repoFull = link?.org && link?.repo ? `${link.org}/${link.repo}` : String(link?.repo || '');
+        const matchedRepo = store.repositories.find((r) => r.fullName.toLowerCase() === repoFull.toLowerCase());
+        const matchedLink = matchedRepo ? store.projectRepositoryLinks.find((l) => l.repositoryId === matchedRepo.id && l.status !== 'rejected') : null;
+        const envNames = Array.isArray(vp.env) ? vp.env.map((e: { key?: string }) => String(e.key || '')).filter(Boolean) : [];
+        const latest = Array.isArray(vp.latestDeployments) ? (vp.latestDeployments[0] as { url?: string; readyState?: string; createdAt?: number } | undefined) : undefined;
+
+        const existing = store.deployments.find((d) => d.vercelProjectId === vId);
+        const rec: DeploymentRecord = {
+          id: existing?.id || makeId('dep'),
+          projectId: matchedLink?.projectId || null,
+          vercelProjectId: vId,
+          vercelProjectName: vName,
+          repositoryFullName: repoFull,
+          deploymentUrl: latest?.url ? `https://${latest.url}` : '',
+          environment: 'preview',
+          status: latest?.readyState === 'READY' ? 'ready' : latest?.readyState === 'ERROR' ? 'error' : 'building',
+          envVarNames: envNames,
+          deployedAt: latest?.createdAt ? new Date(latest.createdAt).toISOString() : null,
+          source: 'vercel_api',
+        };
+        if (existing) Object.assign(existing, rec);
+        else store.deployments.unshift(rec);
+
+        if (Array.isArray(vp.alias)) {
+          for (const alias of vp.alias) {
+            const dName = String(alias);
+            if (!store.domains.some((d) => d.domain === dName)) {
+              const dom: DomainRecord = {
+                id: makeId('dom'),
+                projectId: rec.projectId,
+                domain: dName,
+                environment: 'preview',
+                sslStatus: 'active',
+                verified: true,
+                provider: 'Vercel',
+                updatedAt: now,
+              };
+              store.domains.push(dom);
+            }
+          }
+        }
+      }
+
+      store.discoverySync.vercel = {
+        lastSyncedAt: now,
+        status: 'synced',
+        projectCount: collected.length,
+        lastMessage: `Đồng bộ thành công ${collected.length} Vercel project (chỉ đọc tên biến môi trường, không đọc secret values).`,
+      };
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'portfolio.vercel_discovered',
+        resourceType: 'service',
+        resourceId: 'vercel',
+        resourceName: 'Vercel Auto Discovery',
+        detail: store.discoverySync.vercel.lastMessage,
+        severity: 'info',
+      });
+      saveStore(store);
+      res.json({ connected: true, sync: store.discoverySync.vercel });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi gọi Vercel API.';
+      store.discoverySync.vercel = {
+        lastSyncedAt: new Date().toISOString(),
+        status: 'error',
+        projectCount: store.deployments.length,
+        lastMessage: msg,
+      };
+      saveStore(store);
+      res.status(502).json({ error: msg });
+    }
+  });
+
+  // Update project classification & group
+  app.put('/api/portfolio/projects/:id/classify', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền phân loại dự án.` });
+      return;
+    }
+    const project = store.projects.find((p) => p.id === req.params.id);
+    if (!project) {
+      res.status(404).json({ error: 'Không tìm thấy dự án.' });
+      return;
+    }
+    if (req.body?.classification) {
+      project.classification = req.body.classification as ProjectClassification;
+    }
+    if (req.body?.groupId) {
+      project.groupId = String(req.body.groupId);
+    }
+    if (req.body?.status) {
+      project.status = req.body.status as LifecycleStatus;
+    }
+    project.updatedAt = new Date().toISOString();
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'portfolio.classified',
+      resourceType: 'project',
+      resourceId: project.id,
+      resourceName: `${project.code} ${project.name}`,
+      detail: `Phân loại: ${project.classification} · nhóm: ${project.groupId || 'N/A'} · vòng đời: ${project.status}.`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.json(project);
+  });
+
+  // Create project group
+  app.post('/api/portfolio/groups', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo nhóm dự án.` });
+      return;
+    }
+    const name = String(req.body?.name || '').trim();
+    if (!name) {
+      res.status(400).json({ error: 'Tên nhóm dự án là bắt buộc.' });
+      return;
+    }
+    const grp: ProjectGroup = {
+      id: makeId('grp'),
+      code: name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'GROUP',
+      name,
+      nameEn: String(req.body?.nameEn || name),
+      description: String(req.body?.description || ''),
+      createdAt: new Date().toISOString(),
+    };
+    store.projectGroups.push(grp);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'portfolio.group_created',
+      resourceType: 'project',
+      resourceId: grp.id,
+      resourceName: grp.name,
+      detail: `Tạo nhóm dự án mới ${grp.code}.`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.status(201).json(grp);
+  });
+
+  // Evidence-based AI Portfolio Audit (REAL Gemini; NO fake progress percentages!)
+  app.post('/api/portfolio/audit', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    const roleDef = store.roles.find((r) => r.id === role);
+    if (!roleDef?.canRunAiOps) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền chạy AI Portfolio Audit.` });
+      return;
+    }
+    const projectId = String(req.body?.projectId || '');
+    const project = store.projects.find((p) => p.id === projectId);
+    if (!project) {
+      res.status(404).json({ error: 'Không tìm thấy dự án để audit.' });
+      return;
+    }
+
+    const linkedRepos = store.projectRepositoryLinks
+      .filter((l) => l.projectId === project.id && l.status !== 'rejected')
+      .map((l) => {
+        const r = store.repositories.find((x) => x.id === l.repositoryId);
+        return r ? `${r.fullName} (${r.language}, ${r.visibility}, status=${l.status})` : l.repositoryId;
+      });
+    const deps = store.deployments.filter((d) => d.projectId === project.id).map((d) => `${d.vercelProjectName} (${d.status}, envKeys=${d.envVarNames.join(',')})`);
+    const doms = store.domains.filter((d) => d.projectId === project.id).map((d) => d.domain);
+    const envs = store.envVars.filter((e) => e.projectId === project.id).map((e) => `${e.key}:${e.status}`);
+    const kb = store.knowledgeBase.filter((k) => k.projectId === project.id).map((k) => `[${k.kind}] ${k.title}: ${k.content.slice(0, 120)}`);
+    const tests = store.testRuns.filter((t) => t.projectId === project.id).map((t) => `${t.category}:${t.status}(simulated=${t.simulated})`);
+
+    const schema = {
+      type: 'object',
+      properties: {
+        evidenceSummary: { type: 'string' },
+        currentVersion: { type: 'string' },
+        implementedFeatures: { type: 'string' },
+        missingFeatures: { type: 'string' },
+        technicalIssues: { type: 'string' },
+        uiUxStatus: { type: 'string' },
+        databaseStatus: { type: 'string' },
+        authStatus: { type: 'string' },
+        paymentStatus: { type: 'string' },
+        emailStatus: { type: 'string' },
+        domainStatus: { type: 'string' },
+        securityStatus: { type: 'string' },
+        performanceStatus: { type: 'string' },
+        productionReadiness: { type: 'string' },
+      },
+      required: [
+        'evidenceSummary', 'currentVersion', 'implementedFeatures', 'missingFeatures',
+        'technicalIssues', 'uiUxStatus', 'databaseStatus', 'authStatus',
+        'paymentStatus', 'emailStatus', 'domainStatus', 'securityStatus',
+        'performanceStatus', 'productionReadiness',
+      ],
+    };
+
+    try {
+      const ai = getGeminiClient();
+      const evidenceBlock = [
+        `Project: ${project.code} – ${project.name}`,
+        `Classification: ${project.classification || 'needs_review'} | Lifecycle: ${project.status} | Version: ${project.version}`,
+        `Description: ${project.description}`,
+        `Linked Repositories: ${linkedRepos.join('; ') || 'NONE (Chưa có repo liên kết)'}`,
+        `Deployments: ${deps.join('; ') || 'NONE (Chưa đồng bộ Vercel)'}`,
+        `Domains: ${doms.join(', ') || 'NONE'}`,
+        `Services: ${project.services.join(', ') || 'NONE'}`,
+        `Env metadata (names/statuses only): ${envs.join(', ') || 'NONE'}`,
+        `Knowledge Base entries: ${kb.join(' | ') || 'NONE'}`,
+        `Test runs: ${tests.join(', ') || 'NONE'}`,
+      ].join('\n');
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          'Bạn là chuyên gia kiểm toán kỹ thuật (Portfolio Auditor) của TIM TECH HUB. QUY TẮC BẮT BUỘC: Chỉ đánh giá dựa trên BẰNG CHỨNG được cung cấp. Tuyệt đối KHÔNG bịa phần trăm tiến độ giả, KHÔNG giả định dịch vụ chưa kết nối là đang hoạt động. Hạng mục nào thiếu bằng chứng phải ghi rõ "Chưa đủ bằng chứng". Trả về JSON đúng schema bằng tiếng Việt ngắn gọn.',
+        input: evidenceBlock,
+        response_format: { type: 'text', mime_type: 'application/json', schema },
+        store: false,
+      } as Parameters<typeof ai.interactions.create>[0]);
+
+      const parsed = JSON.parse((interaction as { output_text?: string }).output_text || '{}') as Partial<PortfolioAuditReport>;
+      const report: PortfolioAuditReport = {
+        id: makeId('audp'),
+        projectId: project.id,
+        auditedAt: new Date().toISOString(),
+        auditedBy: actor,
+        modelUsed: 'gemini-helium',
+        evidenceSummary: String(parsed.evidenceSummary || 'Chưa đủ bằng chứng.'),
+        currentVersion: String(parsed.currentVersion || project.version),
+        implementedFeatures: String(parsed.implementedFeatures || 'Chưa đủ bằng chứng.'),
+        missingFeatures: String(parsed.missingFeatures || 'Chưa đủ bằng chứng.'),
+        technicalIssues: String(parsed.technicalIssues || 'Chưa đủ bằng chứng.'),
+        uiUxStatus: String(parsed.uiUxStatus || 'Chưa đủ bằng chứng.'),
+        databaseStatus: String(parsed.databaseStatus || 'Chưa đủ bằng chứng.'),
+        authStatus: String(parsed.authStatus || 'Chưa đủ bằng chứng.'),
+        paymentStatus: String(parsed.paymentStatus || 'Chưa đủ bằng chứng.'),
+        emailStatus: String(parsed.emailStatus || 'Chưa đủ bằng chứng.'),
+        domainStatus: String(parsed.domainStatus || 'Chưa đủ bằng chứng.'),
+        securityStatus: String(parsed.securityStatus || 'Chưa đủ bằng chứng.'),
+        performanceStatus: String(parsed.performanceStatus || 'Chưa đủ bằng chứng.'),
+        productionReadiness: String(parsed.productionReadiness || 'Chưa đủ bằng chứng.'),
+        rawNotes: evidenceBlock,
+      };
+      store.portfolioAudits.unshift(report);
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'portfolio.ai_audited',
+        resourceType: 'ai_task',
+        resourceId: project.id,
+        resourceName: `${project.code} ${project.name}`,
+        detail: 'Hoàn tất AI Portfolio Audit dựa trên bằng chứng thực có (không tạo phần trăm giả).',
+        severity: 'info',
+      });
+      saveStore(store);
+      res.status(201).json(report);
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Lỗi chạy AI Portfolio Audit.' });
+    }
+  });
+
+  // Batch Project Development Planner (1, many, or all 44 — gated by approval & concurrency limit)
+  app.post('/api/portfolio/batch-plan', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền lập kế hoạch phát triển hàng loạt.` });
+      return;
+    }
+    const projectIds = Array.isArray(req.body?.projectIds) ? req.body.projectIds.map(String) : [];
+    const title = String(req.body?.title || `Batch Plan (${projectIds.length} dự án)`).trim();
+    const maxConcurrency = Math.max(1, Math.min(5, Number(req.body?.maxConcurrency || 2)));
+    const budgetPerProject = Math.max(0, Number(req.body?.budgetPerProjectUsd || 20));
+    if (!projectIds.length) {
+      res.status(400).json({ error: 'Vui lòng chọn ít nhất một dự án.' });
+      return;
+    }
+    const selected = store.projects.filter((p) => projectIds.includes(p.id) && !p.isDeleted);
+    const plan: BatchDevelopmentPlan = {
+      id: makeId('bplan'),
+      title,
+      projectIds: selected.map((p) => p.id),
+      maxConcurrency,
+      budgetCapUsd: selected.length * budgetPerProject,
+      status: 'awaiting_approval',
+      items: selected.map((p) => ({
+        projectId: p.id,
+        projectCode: p.code,
+        projectName: p.name,
+        status: 'pending_approval',
+        budgetUsd: budgetPerProject,
+        note: 'Chờ phê duyệt trước khi tạo workflow / triển khai preview.',
+      })),
+      createdBy: actor,
+      createdAt: new Date().toISOString(),
+    };
+    store.batchPlans.unshift(plan);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'portfolio.batch_plan_created',
+      resourceType: 'workflow',
+      resourceId: plan.id,
+      resourceName: plan.title,
+      detail: `Lập kế hoạch cho ${selected.length} dự án (giới hạn song song=${maxConcurrency}, trần=$${plan.budgetCapUsd}). Không tự triển khai khi chưa duyệt.`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.status(201).json(plan);
+  });
+
+  app.post('/api/portfolio/batch-plan/:id/decide', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (role !== 'owner') {
+      res.status(403).json({ error: 'Chỉ Chủ sở hữu (Owner) mới được phê duyệt chạy kế hoạch hàng loạt.' });
+      return;
+    }
+    const plan = store.batchPlans.find((b) => b.id === req.params.id);
+    if (!plan) {
+      res.status(404).json({ error: 'Không tìm thấy kế hoạch.' });
+      return;
+    }
+    const decision = req.body?.decision as 'approved_queued' | 'paused' | 'cancelled';
+    plan.status = decision;
+    for (const item of plan.items) {
+      item.status = decision === 'approved_queued' ? 'queued' : 'paused';
+    }
+    appendAudit(store, {
+      actor,
+      role,
+      action: `portfolio.batch_plan_${decision}`,
+      resourceType: 'approval',
+      resourceId: plan.id,
+      resourceName: plan.title,
+      detail: `Quyết định kế hoạch hàng loạt: ${decision}.`,
+      severity: 'warning',
+    });
+    saveStore(store);
+    res.json(plan);
+  });
+
+  // Master Production Setup aggregation (shared vs dedicated services across entire portfolio)
+  app.get('/api/portfolio/master-setup', (_req: Request, res: Response) => {
+    const active = store.projects.filter((p) => !p.isDeleted);
+    const serviceMap = new Map<string, { serviceId: string; name: string; status: string; isolation: 'shared' | 'dedicated'; projectCodes: string[]; missingEnvCount: number }>();
+    const dedicatedSet = new Set(['payos', 'firebase', 'base44', 'resend', 'brevo', 'cloudinary', 'postiz']);
+
+    for (const p of active) {
+      for (const svcId of p.services) {
+        const svc = store.services.find((s) => s.id === svcId);
+        if (!serviceMap.has(svcId)) {
+          serviceMap.set(svcId, {
+            serviceId: svcId,
+            name: svc?.name || svcId,
+            status: svc?.status || 'not_connected',
+            isolation: dedicatedSet.has(svcId) ? 'dedicated' : 'shared',
+            projectCodes: [],
+            missingEnvCount: 0,
+          });
+        }
+        const entry = serviceMap.get(svcId)!;
+        if (!entry.projectCodes.includes(p.code)) entry.projectCodes.push(p.code);
+      }
+    }
+
+    for (const e of store.envVars) {
+      if (e.status === 'missing') {
+        const k = e.key.toLowerCase();
+        for (const entry of serviceMap.values()) {
+          if (k.includes(entry.serviceId) || (entry.serviceId === 'supabase' && k.includes('database'))) {
+            entry.missingEnvCount++;
+          }
+        }
+      }
+    }
+
+    const aggregated = Array.from(serviceMap.values()).sort((a, b) => b.projectCodes.length - a.projectCodes.length);
+    res.json({
+      totalProjects: active.length,
+      needsReviewCount: active.filter((p) => p.status === 'NEEDS_REVIEW' || p.classification === 'needs_review').length,
+      sharedServices: aggregated.filter((s) => s.isolation === 'shared'),
+      dedicatedServices: aggregated.filter((s) => s.isolation === 'dedicated'),
+    });
+  });
+
   // Reset isolated demo environment
   app.post('/api/reset-demo', (req: Request, res: Response) => {
     const { actor, role } = getActor(req);
@@ -2049,7 +3689,7 @@ async function startServer() {
       resourceType: 'system',
       resourceId: 'tim-tech-hub',
       resourceName: 'TIM TECH HUB',
-      detail: 'Đặt lại dữ liệu demo cô lập về trạng thái ban đầu (20 dự án, 17 dịch vụ, 60 phân hệ).',
+      detail: 'Đặt lại dữ liệu demo cô lập về trạng thái ban đầu (44 hồ sơ TIM001–TIM044, 17 dịch vụ, 100 phân hệ V1.0).',
       severity: 'warning',
       simulated: true,
     });

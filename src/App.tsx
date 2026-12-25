@@ -28,6 +28,11 @@ import {
   UserCog,
   Sparkles,
   Grid2x2,
+  Factory,
+  BookMarked,
+  Workflow,
+  Rocket,
+  FolderGit2,
 } from 'lucide-react';
 import type { Lang, ModuleId, Project, RoleId, ThemeMode } from './types.ts';
 import { MODULE_META, ROLE_LABELS, tr } from './i18n.ts';
@@ -52,6 +57,9 @@ import {
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { IdentitySecurityView, ServiceAccountsView } from './components/IdentityViews.tsx';
 import { AutoConfigView, ModulesCatalogView } from './components/AutoConfigViews.tsx';
+import { FactoryView } from './components/FactoryView.tsx';
+import { DurableWorkflowsView, KnowledgeBaseView, ReleaseCenterView } from './components/FactoryOpsViews.tsx';
+import { PortfolioView } from './components/PortfolioView.tsx';
 
 interface NavGroup {
   labelVi: string;
@@ -69,6 +77,16 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    labelVi: 'AI Software Factory',
+    labelEn: 'AI Software Factory',
+    items: [
+      { id: 'factory', icon: Factory },
+      { id: 'knowledge_base', icon: BookMarked },
+      { id: 'workflows', icon: Workflow },
+      { id: 'release_center', icon: Rocket },
+    ],
+  },
+  {
     labelVi: 'Định danh & Tự động hóa',
     labelEn: 'Identity & Automation',
     items: [
@@ -81,6 +99,7 @@ const NAV_GROUPS: NavGroup[] = [
     labelVi: 'Hệ sinh thái',
     labelEn: 'Ecosystem',
     items: [
+      { id: 'portfolio', icon: FolderGit2 },
       { id: 'projects', icon: FolderKanban },
       { id: 'templates', icon: Layers },
       { id: 'modules_catalog', icon: Grid2x2 },
@@ -207,6 +226,7 @@ export default function App() {
 
   const activeProject = store?.projects.find((p) => p.id === activeProjectId) || null;
   const pendingApprovalsCount = store?.approvals.filter((a) => a.status === 'pending').length || 0;
+  const pendingGatesCount = store?.approvalGates.filter((g) => g.status === 'pending').length || 0;
 
   const handleResetDemo = async () => {
     try {
@@ -274,6 +294,15 @@ export default function App() {
                       }`}
                     >
                       {pendingApprovalsCount}
+                    </span>
+                  )}
+                  {item.id === 'release_center' && pendingGatesCount > 0 && (
+                    <span
+                      className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                        active ? 'text-blue-200' : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {pendingGatesCount}
                     </span>
                   )}
                   {item.id === 'auto_config' &&
@@ -545,6 +574,36 @@ export default function App() {
               )}
               {module === 'auto_config' && (
                 <AutoConfigView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+              )}
+              {module === 'portfolio' && (
+                <PortfolioView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onOpenProject={openProject}
+                  onNotify={notify}
+                />
+              )}
+              {module === 'factory' && (
+                <FactoryView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  geminiConfigured={Boolean(store.runtime?.geminiConfigured)}
+                  onRefresh={loadStore}
+                  onNavigate={navigate}
+                  onNotify={notify}
+                />
+              )}
+              {module === 'knowledge_base' && (
+                <KnowledgeBaseView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+              )}
+              {module === 'workflows' && (
+                <DurableWorkflowsView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+              )}
+              {module === 'release_center' && (
+                <ReleaseCenterView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
               )}
               {module === 'modules_catalog' && (
                 <ModulesCatalogView lang={lang} onNavigate={(m) => navigate(m)} />

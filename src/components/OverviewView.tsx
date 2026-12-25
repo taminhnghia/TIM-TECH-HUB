@@ -133,39 +133,39 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white [text-wrap:balance]">
               {tr(
                 lang,
-                'Trung tâm điều hành công nghệ hệ sinh thái TIM',
-                'Centralized Technology Command Center'
+                'TIM TECH HUB V1.0 · AI Software Factory',
+                'TIM TECH HUB V1.0 · AI Software Factory'
               )}
             </h1>
             <p className="text-sm text-slate-200 leading-relaxed max-w-xl">
               {tr(
                 lang,
-                'Quản lý vòng đời dự án động, danh mục 17 dịch vụ, phê duyệt rủi ro và vận hành AI trên một nền tảng thống nhất. Mọi kết nối ngoài chưa cấp quyền đều được hiển thị trung thực.',
-                'Manage dynamic project lifecycles, 17 service adapters, risk approvals, and AI operations in one unified workspace. Unconnected external providers remain honestly marked.'
+                'Điều phối toàn bộ vòng đời phần mềm (100 phân hệ TH01–TH100): One Command, 16 Agent, Prompt Engine, 4 cổng phê duyệt và danh mục 17 dịch vụ minh bạch trạng thái kết nối.',
+                'Orchestrate the full software lifecycle (100 modules TH01–TH100): One Command, 16 Agents, Prompt Engine, 4 approval gates, and 17 honest service adapters.'
               )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
-              onClick={onNewProject}
+              onClick={() => onNavigate('factory')}
               className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Bot className="w-4 h-4" />
+              {tr(lang, 'One Command Factory', 'One Command Factory')}
+            </button>
+            <button
+              onClick={onNewProject}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {tr(lang, 'Tạo dự án mới', 'New Project')}
             </button>
             <button
               onClick={() => onNavigate('wizard')}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-blue-300/30 bg-blue-600/85 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Wand2 className="w-4 h-4" />
               {tr(lang, 'Setup Wizard', 'Setup Wizard')}
-            </button>
-            <button
-              onClick={() => onNavigate('ai_ops')}
-              className="inline-flex items-center gap-2 rounded-lg border border-blue-300/30 bg-blue-600/85 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Bot className="w-4 h-4" />
-              {tr(lang, 'AI Operations', 'AI Operations')}
             </button>
           </div>
         </div>

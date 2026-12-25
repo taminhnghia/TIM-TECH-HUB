@@ -15,7 +15,8 @@ export type LifecycleStatus =
   | 'GROWTH'
   | 'MAINTENANCE'
   | 'PAUSED'
-  | 'ARCHIVED';
+  | 'ARCHIVED'
+  | 'NEEDS_REVIEW';
 
 export type ReadinessStage =
   | 'unconfigured'
@@ -116,8 +117,161 @@ export interface Project {
   isDeleted: boolean;
   deletedAt: string | null;
   approvalRequiredForProd: boolean;
+  classification?: ProjectClassification;
+  groupId?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type ProjectClassification =
+  | 'active_software'
+  | 'business_project'
+  | 'brand'
+  | 'knowledge_system'
+  | 'client_project'
+  | 'research_project'
+  | 'legacy_project'
+  | 'archived_project'
+  | 'repository_version'
+  | 'shared_component'
+  | 'needs_review';
+
+export interface ProjectGroup {
+  id: string;
+  code: string;
+  name: string;
+  nameEn: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface RepositoryRecord {
+  id: string;
+  githubRepoId: number | null;
+  owner: string;
+  name: string;
+  fullName: string;
+  url: string;
+  defaultBranch: string;
+  visibility: 'public' | 'private' | 'unknown';
+  language: string;
+  description: string;
+  latestCommitSha: string;
+  pushedAt: string | null;
+  updatedAt: string;
+  readmeSnippet: string;
+  workflowsCount: number;
+  buildStatus: 'success' | 'failure' | 'pending' | 'unknown';
+  source: 'github_api' | 'manual_inventory';
+  syncedAt: string;
+}
+
+export interface ProjectRepositoryLink {
+  id: string;
+  projectId: string;
+  repositoryId: string;
+  role: 'primary' | 'version' | 'companion' | 'shared_component' | 'needs_verification';
+  confidence: number; // 0-100
+  status: 'suggested' | 'verified' | 'rejected';
+  reason: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface DeploymentRecord {
+  id: string;
+  projectId: string | null;
+  vercelProjectId: string;
+  vercelProjectName: string;
+  repositoryFullName: string;
+  deploymentUrl: string;
+  environment: 'preview' | 'staging' | 'production';
+  status: 'ready' | 'building' | 'error' | 'not_connected';
+  envVarNames: string[]; // NAMES ONLY — never values
+  deployedAt: string | null;
+  source: 'vercel_api' | 'manual';
+}
+
+export interface DomainRecord {
+  id: string;
+  projectId: string | null;
+  domain: string;
+  environment: 'preview' | 'staging' | 'production';
+  sslStatus: 'active' | 'pending' | 'unverified';
+  verified: boolean;
+  provider: string;
+  updatedAt: string;
+}
+
+export interface ProjectServiceLink {
+  id: string;
+  projectId: string;
+  serviceId: string;
+  isolation: 'shared' | 'dedicated';
+  status: 'unconfigured' | 'awaiting_auth' | 'awaiting_approval' | 'configured' | 'verified';
+  envKeysRequired: string[];
+  updatedAt: string;
+}
+
+export interface PortfolioAuditReport {
+  id: string;
+  projectId: string;
+  auditedAt: string;
+  auditedBy: string;
+  modelUsed: string;
+  evidenceSummary: string;
+  currentVersion: string;
+  implementedFeatures: string;
+  missingFeatures: string;
+  technicalIssues: string;
+  uiUxStatus: string;
+  databaseStatus: string;
+  authStatus: string;
+  paymentStatus: string;
+  emailStatus: string;
+  domainStatus: string;
+  securityStatus: string;
+  performanceStatus: string;
+  productionReadiness: string;
+  rawNotes: string;
+}
+
+export interface BatchDevelopmentPlan {
+  id: string;
+  title: string;
+  projectIds: string[];
+  maxConcurrency: number;
+  budgetCapUsd: number;
+  status: 'awaiting_approval' | 'approved_queued' | 'paused' | 'cancelled';
+  items: Array<{
+    projectId: string;
+    projectCode: string;
+    projectName: string;
+    status: 'pending_approval' | 'queued' | 'paused';
+    budgetUsd: number;
+    note: string;
+  }>;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface DiscoverySyncSummary {
+  github: {
+    owner: string;
+    lastSyncedAt: string | null;
+    scope: 'not_synced' | 'public_only' | 'authenticated';
+    repoCount: number;
+    added: number;
+    updated: number;
+    unchanged: number;
+    lastMessage: string;
+  };
+  vercel: {
+    lastSyncedAt: string | null;
+    status: 'not_connected' | 'synced' | 'error';
+    projectCount: number;
+    lastMessage: string;
+  };
 }
 
 export interface ProjectRelationship {
@@ -288,17 +442,7 @@ export interface AuditLogEntry {
   actor: string;
   role: RoleId;
   action: string;
-  resourceType:
-    | 'project'
-    | 'service'
-    | 'approval'
-    | 'env_var'
-    | 'ai_task'
-    | 'test'
-    | 'prompt'
-    | 'wizard'
-    | 'security'
-    | 'system';
+  resourceType: AuditResourceType;
   resourceId: string;
   resourceName: string;
   detail: string;
@@ -459,6 +603,260 @@ export interface ServiceDiscoveryResult {
   scannedAt: string;
 }
 
+export type AuditResourceType =
+  | 'project'
+  | 'service'
+  | 'approval'
+  | 'env_var'
+  | 'ai_task'
+  | 'test'
+  | 'prompt'
+  | 'wizard'
+  | 'security'
+  | 'system'
+  | 'factory'
+  | 'knowledge'
+  | 'workflow'
+  | 'release';
+
+export interface FactoryBlueprint {
+  id: string;
+  requestText: string;
+  title: string;
+  code: string;
+  summary: string;
+  market: string;
+  customers: string;
+  competitors: string;
+  businessModel: string;
+  positioning: string;
+  features: string[];
+  businessArch: string;
+  techArch: string;
+  uiUxPlan: string;
+  roadmap: string[];
+  estimatedCostUsd: number;
+  risks: string[];
+  acceptanceCriteria: string[];
+  recommendedServices: string[];
+  recommendedStack: string[];
+  status: 'draft' | 'awaiting_gate01' | 'approved' | 'promoted' | 'rejected';
+  linkedProjectId: string | null;
+  modelUsed: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface FactoryAgent {
+  id: string;
+  name: string;
+  nameEn: string;
+  specialty:
+    | 'director'
+    | 'research'
+    | 'business'
+    | 'architecture'
+    | 'ui_ux'
+    | 'prompt'
+    | 'coding'
+    | 'code_review'
+    | 'testing'
+    | 'security'
+    | 'devops'
+    | 'database'
+    | 'service_config'
+    | 'cost_control'
+    | 'monitoring'
+    | 'documentation';
+  mission: string;
+  permissionScope: string;
+  inputs: string;
+  outputs: string;
+  status: 'idle' | 'ready' | 'running' | 'paused' | 'budget_stopped';
+  enabled: boolean;
+  budgetUsd: number;
+  spentUsd: number;
+  tokenUsage: number;
+  lastTask: string;
+  lastRunAt: string | null;
+}
+
+export type KnowledgeEntryKind =
+  | 'requirements'
+  | 'decision'
+  | 'doc'
+  | 'architecture'
+  | 'prompt'
+  | 'commit'
+  | 'test_result'
+  | 'error'
+  | 'config'
+  | 'acceptance';
+
+export interface KnowledgeEntry {
+  id: string;
+  projectId: string | null;
+  kind: KnowledgeEntryKind;
+  title: string;
+  content: string;
+  source: 'manual_import' | 'system_record' | 'ai_generated';
+  tags: string[];
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface GeneratedPromptVersion {
+  id: string;
+  projectId: string | null;
+  versionTag: string; // SMP01, SMP02, ...
+  kind: 'super_mega_prompt' | 'ultra_prompt' | 'iteration_upgrade';
+  title: string;
+  goal: string;
+  scope: string[];
+  technicalRequirements: string[];
+  acceptanceCriteria: string[];
+  preservationConstraints: string[];
+  content: string;
+  approved: boolean;
+  modelUsed: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface DevGatewayProvider {
+  id: string;
+  name: string;
+  kind: 'llm_api' | 'studio_workspace' | 'coding_agent';
+  status: 'server_configured' | 'not_connected' | 'manual_handoff';
+  apiCapable: boolean;
+  endpointNote: string;
+  handoffGuide: string;
+  lastCheckedAt: string | null;
+  lastCheckMessage: string | null;
+}
+
+export interface IterationRound {
+  round: number;
+  stageSummary: string;
+  requirementsDiff: string;
+  missingFeatures: string[];
+  errorsFound: string[];
+  securityNotes: string[];
+  perfNotes: string[];
+  upgradePrompt: string;
+  costUsd: number;
+  tokens: number;
+  at: string;
+}
+
+export interface IterationRun {
+  id: string;
+  projectId: string;
+  title: string;
+  status: 'ready' | 'running' | 'paused' | 'stopped_budget' | 'stopped_max_rounds' | 'stopped_acceptance' | 'awaiting_approval';
+  currentRound: number;
+  maxRounds: number;
+  budgetCapUsd: number;
+  spentUsd: number;
+  stopReason: string;
+  rounds: IterationRound[];
+  simulated: boolean;
+  updatedAt: string;
+}
+
+export type DurableWorkflowStatus =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'checkpoint'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface DurableWorkflow {
+  id: string;
+  projectId: string | null;
+  title: string;
+  pipeline: string[];
+  currentStep: number;
+  status: DurableWorkflowStatus;
+  checkpointNote: string;
+  idempotencyKey: string;
+  retryCount: number;
+  maxRetries: number;
+  timeoutSec: number;
+  logs: Array<{ at: string; message: string }>;
+  simulated: boolean;
+  createdBy: string;
+  updatedAt: string;
+}
+
+export type GateCode = 'GATE_01' | 'GATE_02' | 'GATE_03' | 'GATE_04';
+
+export type GateDecisionStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'changes_requested'
+  | 'paused'
+  | 'cancelled';
+
+export interface ApprovalGateItem {
+  id: string;
+  gateCode: GateCode;
+  projectId: string | null;
+  blueprintId?: string | null;
+  title: string;
+  scopeSummary: string;
+  ownerOnly: boolean;
+  status: GateDecisionStatus;
+  checklist: string[];
+  requestedBy: string;
+  requestedAt: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  decisionNote?: string;
+}
+
+export interface CostBudgetRule {
+  id: string;
+  scopeType: 'project' | 'agent' | 'model' | 'workflow' | 'provider';
+  scopeLabel: string;
+  monthlyCapUsd: number;
+  spentUsd: number;
+  tokenCount: number;
+  workerMinutes: number;
+  autoStopEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface ReleaseRecord {
+  id: string;
+  projectId: string;
+  version: string;
+  environment: 'preview' | 'staging' | 'production';
+  branch: string;
+  readinessScore: number;
+  rollbackPlan: string;
+  monitoringChecks: string[];
+  status: 'draft' | 'preview_ready' | 'awaiting_gate04' | 'approved_for_release' | 'rolled_back';
+  simulated: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImprovementProposal {
+  id: string;
+  projectId: string;
+  title: string;
+  category: 'bugfix' | 'security' | 'performance' | 'ux' | 'feature';
+  riskLevel: RiskLevel;
+  targetEnv: 'development' | 'production';
+  summary: string;
+  status: 'proposed' | 'approved_dev' | 'awaiting_prod_gate' | 'dismissed';
+  createdAt: string;
+}
+
 export interface HubStore {
   projects: Project[];
   relationships: ProjectRelationship[];
@@ -481,6 +879,28 @@ export interface HubStore {
   syncPipelines: CrossServiceSyncPipeline[];
   batchJobs: BatchConfigJob[];
   discoveries: ServiceDiscoveryResult[];
+  // TH61-TH100 AI Software Factory collections
+  factoryBlueprints: FactoryBlueprint[];
+  factoryAgents: FactoryAgent[];
+  knowledgeBase: KnowledgeEntry[];
+  promptVersions: GeneratedPromptVersion[];
+  devGateways: DevGatewayProvider[];
+  iterationRuns: IterationRun[];
+  durableWorkflows: DurableWorkflow[];
+  approvalGates: ApprovalGateItem[];
+  costBudgets: CostBudgetRule[];
+  releases: ReleaseRecord[];
+  improvements: ImprovementProposal[];
+  // Master Project Portfolio (TIM001-TIM044 & Discovery)
+  projectGroups: ProjectGroup[];
+  repositories: RepositoryRecord[];
+  projectRepositoryLinks: ProjectRepositoryLink[];
+  deployments: DeploymentRecord[];
+  domains: DomainRecord[];
+  projectServices: ProjectServiceLink[];
+  portfolioAudits: PortfolioAuditReport[];
+  batchPlans: BatchDevelopmentPlan[];
+  discoverySync: DiscoverySyncSummary;
   meta: {
     initializedAt: string;
     mode: 'experience_demo';
@@ -490,6 +910,11 @@ export interface HubStore {
 
 export type ModuleId =
   | 'overview'
+  | 'portfolio'
+  | 'factory'
+  | 'knowledge_base'
+  | 'workflows'
+  | 'release_center'
   | 'projects'
   | 'templates'
   | 'services'
