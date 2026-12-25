@@ -1,0 +1,6 @@
+{
+  "name": "TIM TECH HUB",
+  "description": "Nền tảng quản trị công nghệ tập trung và điều hành AI cho toàn bộ hệ sinh thái dự án TIM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
