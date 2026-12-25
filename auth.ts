@@ -10,6 +10,7 @@ export interface ResolvedActor {
   authenticated: boolean;
   authMode: AuthMode;
   isDemoPreview: boolean;
+  allowedProjects: string[] | null;
 }
 
 const ALLOWED_ROLES: RoleId[] = [
@@ -43,12 +44,21 @@ export function areExternalMutationsAllowed(): boolean {
   return getAppMode() === 'production' && getAuthMode() === 'supabase_jwt';
 }
 
-const VERIFIED_TOKEN_CACHE = new Map<string, { actor: string; role: RoleId; expiresAt: number }>();
+const VERIFIED_TOKEN_CACHE = new Map<
+  string,
+  { actor: string; role: RoleId; allowedProjects: string[] | null; expiresAt: number }
+>();
 
-async function verifySupabaseBearerToken(token: string): Promise<{ actor: string; role: RoleId } | null> {
+async function verifySupabaseBearerToken(
+  token: string
+): Promise<{ actor: string; role: RoleId; allowedProjects: string[] | null } | null> {
   const cached = VERIFIED_TOKEN_CACHE.get(token);
   if (cached && cached.expiresAt > Date.now()) {
-    return { actor: cached.actor, role: cached.role };
+    return {
+      actor: cached.actor,
+      role: cached.role,
+      allowedProjects: cached.allowedProjects,
+    };
   }
   const baseUrl = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
@@ -60,27 +70,31 @@ async function verifySupabaseBearerToken(token: string): Promise<{ actor: string
         apikey: anonKey,
         Authorization: `Bearer ${token}`,
       },
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(4500),
     });
     if (!res.ok) return null;
     const user = (await res.json()) as {
       id?: string;
       email?: string;
-      app_metadata?: { role?: string };
+      app_metadata?: { role?: string; allowed_projects?: string[] };
     };
     const rawRole = String(user?.app_metadata?.role || 'viewer') as RoleId;
     const role: RoleId = ALLOWED_ROLES.includes(rawRole) ? rawRole : 'viewer';
+    const allowedProjects = Array.isArray(user?.app_metadata?.allowed_projects)
+      ? user.app_metadata.allowed_projects.map(String)
+      : null;
     const actor = String(user?.email || user?.id || 'authenticated-user').slice(0, 120);
     VERIFIED_TOKEN_CACHE.set(token, {
       actor,
       role,
+      allowedProjects,
       expiresAt: Date.now() + 60_000,
     });
     if (VERIFIED_TOKEN_CACHE.size > 500) {
       const oldest = VERIFIED_TOKEN_CACHE.keys().next().value;
       if (oldest) VERIFIED_TOKEN_CACHE.delete(oldest);
     }
-    return { actor, role };
+    return { actor, role, allowedProjects };
   } catch {
     return null;
   }
@@ -94,12 +108,33 @@ export function extractBearerToken(req: Request): string | null {
 }
 
 /**
+ * Checks whether the resolved actor has access to a given projectId.
+ * Owners and administrators bypass scoped project allowlists.
+ */
+export function hasProjectAccess(actor: ResolvedActor, projectId: string): boolean {
+  if (actor.role === 'owner' || actor.role === 'administrator') return true;
+  if (!actor.allowedProjects) return true;
+  return actor.allowedProjects.includes(projectId);
+}
+
+/**
+ * Blocks AI agents from self-approving owner/governance gates.
+ */
+export function canApproveOwnerGate(actor: ResolvedActor): boolean {
+  if (actor.role === 'ai_agent') return false;
+  return actor.role === 'owner';
+}
+
+/**
  * Security middleware attached before /api routes.
- * - In `supabase_jwt` / production mode: NEVER trusts client-supplied `x-tim-role`
- *   or `x-tim-actor`. Unauthenticated callers resolve to anonymous `viewer` on
- *   safe reads, and mutations fail closed with HTTP 401.
- * - In `experience_demo_isolated` mode: permits RBAC preview strictly against the
- *   isolated demo store (`externalMutationsAllowed === false`).
+ * - In `supabase_jwt` / production mode:
+ *   * ONLY `GET /api/health` is publicly accessible (minimal response handled in server.ts).
+ *   * ALL other reads & mutations (/api/store, /api/projects, /api/services,
+ *     audit logs, repositories, workflows, knowledge base, etc.) require a
+ *     verified Bearer JWT — otherwise fail closed with HTTP 401!
+ *   * NEVER trusts client-supplied `x-tim-role` or `x-tim-actor`.
+ * - In `experience_demo_isolated` mode:
+ *   * Permits full RBAC preview strictly inside the isolated demo dataset.
  */
 export async function attachVerifiedActor(
   req: Request,
@@ -118,34 +153,35 @@ export async function attachVerifiedActor(
         authenticated: true,
         authMode,
         isDemoPreview: false,
+        allowedProjects: verified.allowedProjects,
       };
       next();
       return;
     }
 
-    // Fail closed for state-changing requests when unauthenticated in production/JWT mode.
-    const isRead = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
-    const isHealth = req.path === '/health' || req.path === '/runtime';
-    if (!isRead && !isHealth) {
-      res.status(401).json({
-        error: 'Yêu cầu xác thực hợp lệ (Bearer JWT) để thực hiện thay đổi trong chế độ Production.',
+    // Only minimal health check is public when unauthenticated in production/JWT mode.
+    const isPublicHealth = req.method === 'GET' && req.path === '/health';
+    if (isPublicHealth) {
+      (req as Request & { resolvedActor?: ResolvedActor }).resolvedActor = {
+        actor: 'anonymous',
+        role: 'viewer',
+        authenticated: false,
         authMode,
-      });
+        isDemoPreview: false,
+        allowedProjects: [],
+      };
+      next();
       return;
     }
 
-    (req as Request & { resolvedActor?: ResolvedActor }).resolvedActor = {
-      actor: 'anonymous',
-      role: 'viewer',
-      authenticated: false,
+    res.status(401).json({
+      error: 'Yêu cầu xác thực Bearer JWT hợp lệ để truy cập API trong chế độ Production.',
       authMode,
-      isDemoPreview: false,
-    };
-    next();
+    });
     return;
   }
 
-  // Isolated Experience Demo Mode — role header only controls in-app demo RBAC preview.
+  // Isolated Experience Demo Mode — role header only previews RBAC on demo data.
   const rawRole = String(req.headers['x-tim-role'] || 'viewer') as RoleId;
   const role: RoleId = ALLOWED_ROLES.includes(rawRole) ? rawRole : 'viewer';
   const rawActor = String(req.headers['x-tim-actor'] || `${role}@tim.demo`).slice(0, 120);
@@ -157,6 +193,7 @@ export async function attachVerifiedActor(
     authenticated: false,
     authMode,
     isDemoPreview: true,
+    allowedProjects: null,
   };
   next();
 }
@@ -170,6 +207,7 @@ export function getVerifiedActor(req: Request): ResolvedActor {
     authenticated: false,
     authMode: getAuthMode(),
     isDemoPreview: getAuthMode() === 'experience_demo_isolated',
+    allowedProjects: [],
   };
 }
 

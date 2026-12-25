@@ -1,19 +1,17 @@
 # CHANGELOG.md
 
-## V2.0.0 (2026-12-25)
+## V2.1.0 (2026-12-25)
+
+### Fixed
+- **Critical CI Dependency Recovery**: Upgraded `esbuild` from `^0.25.0` to `^0.28.0` to resolve the `vite@8.4.6` / `tsx@4.23.16` `ERESOLVE` peer conflict (no `--force` / `--legacy-peer-deps`). Generated valid `package-lock.json`, pinned Node `>=22.0.0`, and switched `.github/workflows/ci.yml` to strict `npm ci`.
+- **Production Security Hardening**: Protected ALL non-health reads (`/api/store`, `/api/projects`, `/api/services`, `/api/runtime`, `/api/factory/providers`) in `supabase_jwt` / `production` mode (HTTP `401` when unauthenticated). Restricted public unauthenticated `GET /api/health` to `{ ok, status, version }`. Blocked AI agents (`ai_agent`) from self-approving governance gates (`403`). Added scoped cross-project access checks (`hasProjectAccess`).
 
 ### Added
-- `vercel.json` and `api/index.ts` for Vercel serverless deployment.
-- `storage.ts` storage adapter supporting `local_json`, `experience_ephemeral` (no FS writes on Vercel), and `supabase_postgres` (REST snapshot sync).
-- `auth.ts` production JWT verification (locks out `x-tim-role`/`x-tim-actor` spoofing in production), security headers middleware, and per-IP rate limiting.
-- `GET /api/projects`, `GET /api/services`, `GET /api/runtime`, JSON `404` catch-all for `/api/*`, and safe JSON error handler.
-- `src/components/ErrorBoundary.tsx` for recoverable UI error handling.
-- Anthropic Claude API gateway slot (`gw-anthropic`, honest `not_connected`) and 2 additional agent roles (`agt-release`, `agt-compliance` → 18 total roles).
-- `supabase/migrations/0001_tim_tech_hub_schema.sql` with RLS, indexes, soft deletes, optimistic locking, and append-only audit logs.
-- `.github/workflows/ci.yml` and `tests/smoke.test.mjs` (`npm test`).
-- Documentation: `README.md`, `ARCHITECTURE.md`, `SECURITY.md`, `VERCEL_DEPLOYMENT_GUIDE.md`, `DATABASE_SCHEMA.md`, `MODULE_MATRIX.md`.
+- Async `StorageAdapter` (`storage.ts`) with atomic temp-rename writes locally, optimistic locking (`OptimisticLockError`), remote-existence check before seeding Supabase, and fail-closed HTTP `503` when production DB is unavailable.
+- Unified server-side Multi-AI Provider Gateway (`aiGateway.ts`) supporting Gemini, OpenAI, Anthropic, and OpenAI-compatible providers with honest `NOT_CONFIGURED` status, timeout, bounded retry, token usage, cost estimates, and budget cap checks.
+- Canonical 16-state durable workflow endpoint (`GET /api/workflow-states`) and provider status/probe endpoints (`GET /api/factory/providers`, `POST /api/factory/providers/:id/probe`).
+- Compact single-viewport desktop layout, collapsible desktop sidebar icon rail (`localStorage` preference), inline homepage One Command quick-launch bar, and dedicated **Mobile Bottom Navigation Bar** (`Tổng quan`, `Dự án`, `Factory`, `Duyệt`, `Thêm`).
+- Updated `TEST_REPORT.md`, `AI_WORKFLOW_GUIDE.md`, `SERVICE_SETUP_GUIDE.md`, and `.env.example`.
 
-### Changed
-- Refactored `server.ts` to export `app` without unconditionally calling `app.listen()` or loading Vite on Vercel.
-- Updated `src/App.tsx` to label demo role preview honestly and display an ephemeral storage notice when running on Vercel without Supabase DB.
-- Bumped `package.json` and store `schemaVersion` from `1.4.0` to `2.0.0`.
+## V2.0.0 (2026-12-25)
+- Added `vercel.json`, `api/index.ts`, initial `storage.ts` & `auth.ts`, `ErrorBoundary`, `supabase/migrations/0001_tim_tech_hub_schema.sql`, Anthropic gateway slot, 18 AI agent roles, CI workflow, and smoke tests.

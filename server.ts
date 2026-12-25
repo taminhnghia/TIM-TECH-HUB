@@ -6,20 +6,22 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import {
   createStorageAdapter,
-  getStorageRuntimeInfo,
   isVercelRuntime,
-  SupabasePostgresStorageAdapter,
+  OptimisticLockError,
 } from './storage.ts';
 import {
   apiRateLimitMiddleware,
   areExternalMutationsAllowed,
   attachVerifiedActor,
+  canApproveOwnerGate,
   getAppMode,
   getAuthMode,
   getVerifiedActor,
+  hasProjectAccess,
   isSupabaseAuthConfigured,
   securityHeadersMiddleware,
 } from './auth.ts';
+import { listAiProviderStatuses, runAiCompletion, type AiProviderId } from './aiGateway.ts';
 import {
   buildDefaultReadiness,
   createSeedStore,
@@ -83,8 +85,27 @@ import type {
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
-const SCHEMA_VERSION = '2.0.0';
+const SCHEMA_VERSION = '2.1.0';
 const storageAdapter = createStorageAdapter();
+
+const SMP03_WORKFLOW_STATES = [
+  'CREATED',
+  'ANALYZING',
+  'AWAITING_APPROVAL',
+  'GENERATING_PROMPT',
+  'EXECUTING',
+  'REVIEWING',
+  'TESTING',
+  'FIXING',
+  'DEPLOYING_PREVIEW',
+  'AWAITING_ACCEPTANCE',
+  'CONFIGURING_SERVICES',
+  'READY_FOR_RELEASE',
+  'COMPLETED',
+  'FAILED',
+  'PAUSED',
+  'CANCELLED',
+] as const;
 
 const SECRET_PATTERNS = [
   /sk-[A-Za-z0-9]{16,}/,
@@ -127,7 +148,7 @@ function isSafeHttpsUrl(raw: string): boolean {
 }
 
 function buildRuntimeMetadata() {
-  const storage = getStorageRuntimeInfo();
+  const storage = storageAdapter.getRuntimeInfo();
   return {
     appMode: getAppMode(),
     authMode: getAuthMode(),
@@ -135,11 +156,14 @@ function buildRuntimeMetadata() {
     persistenceLabel: storage.label,
     isEphemeral: storage.isEphemeral,
     isVercel: storage.isVercel,
+    dbReady: storage.dbReady,
+    storeVersion: storage.currentVersion,
     externalMutationsDisabled: !areExternalMutationsAllowed(),
     schemaVersion: SCHEMA_VERSION,
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
     openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
     anthropicConfigured: Boolean(process.env.ANTHROPIC_API_KEY),
+    openaiCompatConfigured: Boolean(process.env.OPENAI_COMPAT_BASE_URL && process.env.OPENAI_COMPAT_API_KEY),
     supabaseConfigured: storage.supabaseConfigured,
     supabaseAuthConfigured: isSupabaseAuthConfigured(),
     githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN),
@@ -215,22 +239,31 @@ function normalizeLoadedStore(parsed: Partial<HubStore>): HubStore {
   return merged;
 }
 
-function loadStore(): HubStore {
-  try {
-    const parsed = storageAdapter.load();
-    if (parsed && Array.isArray(parsed.projects) && Array.isArray(parsed.services)) {
-      return normalizeLoadedStore(parsed);
-    }
-  } catch (err) {
-    console.error('Failed to read persisted store, re-seeding:', err);
-  }
-  const seeded = createSeedStore();
-  saveStore(seeded);
-  return seeded;
+let lastKnownVersion = 1;
+let dbInitialized = false;
+let dbHealthy = true;
+
+function loadStoreSyncFallback(): HubStore {
+  return createSeedStore();
 }
 
 function saveStore(store: HubStore): void {
-  storageAdapter.save(store);
+  // Persists asynchronously via unified StorageAdapter with optimistic lock tracking.
+  const expected = lastKnownVersion;
+  storageAdapter
+    .save(store, expected)
+    .then((res) => {
+      lastKnownVersion = res.version;
+      dbHealthy = true;
+    })
+    .catch((err) => {
+      if (err instanceof OptimisticLockError) {
+        console.warn('[storage] Optimistic lock conflict:', err.message);
+      } else {
+        dbHealthy = false;
+        console.error('[storage] Async persist error:', err instanceof Error ? err.message : err);
+      }
+    });
 }
 
 function getActor(req: Request): { actor: string; role: RoleId } {
@@ -274,26 +307,58 @@ export function createApp() {
   app.use(securityHeadersMiddleware);
   app.use(express.json({ limit: '2mb' }));
 
-  let store = loadStore();
+  let store = loadStoreSyncFallback();
+  let initPromise: Promise<void> | null = null;
 
-  // Best-effort non-blocking remote hydrate when Supabase adapter is configured.
-  if (storageAdapter instanceof SupabasePostgresStorageAdapter) {
-    void storageAdapter.hydrateFromRemote().then((remote) => {
-      if (remote) {
-        store = normalizeLoadedStore(remote);
-      }
-    });
-  }
+  const ensureInitialized = async () => {
+    if (dbInitialized) return;
+    if (!initPromise) {
+      initPromise = (async () => {
+        const result = await storageAdapter.init();
+        if (!result.ready) {
+          dbHealthy = false;
+          dbInitialized = false;
+          initPromise = null;
+          return;
+        }
+        dbHealthy = true;
+        if (result.store && Array.isArray(result.store.projects) && Array.isArray(result.store.services)) {
+          store = normalizeLoadedStore(result.store);
+          lastKnownVersion = result.version || 1;
+        } else {
+          // Only seed when remote/local storage was verified empty (never overwrite existing DB data)
+          store = createSeedStore();
+          const saved = await storageAdapter.save(store, result.version);
+          lastKnownVersion = saved.version;
+        }
+        dbInitialized = true;
+      })();
+    }
+    await initPromise;
+  };
+
+  // Start async initialization immediately without blocking serverless export
+  void ensureInitialized();
 
   // Apply rate limiting and verified actor resolution across /api/*
   app.use('/api', apiRateLimitMiddleware);
   app.use('/api', attachVerifiedActor);
 
-  // Health endpoint (always responds JSON 200 without crashing on missing optional secrets)
-  app.get('/api/health', (_req: Request, res: Response) => {
+  // Minimal public health endpoint (unauthenticated callers in Production see minimal payload only)
+  app.get('/api/health', async (req: Request, res: Response) => {
+    await ensureInitialized();
+    const actor = getVerifiedActor(req);
+    if (actor.authMode === 'supabase_jwt' && !actor.authenticated) {
+      res.status(dbHealthy ? 200 : 503).json({
+        ok: dbHealthy,
+        status: dbHealthy ? 'ok' : 'unavailable',
+        version: SCHEMA_VERSION,
+      });
+      return;
+    }
     const runtime = buildRuntimeMetadata();
-    res.json({
-      ok: true,
+    res.status(getAppMode() === 'production' && !dbHealthy ? 503 : 200).json({
+      ok: dbHealthy,
       mode: store.meta.mode,
       projectsCount: store.projects.filter((p) => !p.isDeleted).length,
       servicesCount: store.services.length,
@@ -303,30 +368,100 @@ export function createApp() {
     });
   });
 
-  // Explicit runtime capabilities endpoint (non-secret flags only)
+  // Fail closed in Production if database is unavailable for all non-health routes
+  app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
+    await ensureInitialized();
+    if (req.path === '/health') {
+      next();
+      return;
+    }
+    if (getAppMode() === 'production' && !dbHealthy) {
+      res.status(503).json({
+        error: 'Cơ sở dữ liệu Production không khả dụng. Hệ thống từ chối xử lý để đảm bảo an toàn (fail-closed).',
+      });
+      return;
+    }
+    next();
+  });
+
+  // Explicit runtime capabilities endpoint (protected in Production)
   app.get('/api/runtime', (_req: Request, res: Response) => {
     res.json(buildRuntimeMetadata());
   });
 
-  // Get full store (sanitized — never exposes passcode hashes or salts)
-  app.get('/api/store', (_req: Request, res: Response) => {
-    res.json(sanitizeStoreForClient(store));
+  // SMP03 Canonical Durable Workflow states
+  app.get('/api/workflow-states', (_req: Request, res: Response) => {
+    res.json({ states: SMP03_WORKFLOW_STATES });
   });
 
-  // List active projects (supports ?includeDeleted=true and ?status=...)
+  // Real Multi-AI Provider Gateway statuses & probe
+  app.get('/api/factory/providers', (_req: Request, res: Response) => {
+    res.json({ providers: listAiProviderStatuses() });
+  });
+
+  app.post('/api/factory/providers/:id/probe', async (req: Request, res: Response) => {
+    const providerId = req.params.id as AiProviderId;
+    const statuses = listAiProviderStatuses();
+    const match = statuses.find((s) => s.id === providerId);
+    if (!match) {
+      res.status(404).json({ error: 'Không tìm thấy nhà cung cấp AI.' });
+      return;
+    }
+    if (match.state !== 'CONNECTED') {
+      res.json({ ...match, probed: false, message: 'Chưa cấu hình API key phía máy chủ (NOT_CONFIGURED).' });
+      return;
+    }
+    try {
+      const result = await runAiCompletion({
+        provider: providerId,
+        prompt: 'Reply with exactly: OK',
+        timeoutMs: 12_000,
+        maxRetries: 0,
+      });
+      res.json({
+        ...match,
+        probed: true,
+        latencyMs: result.latencyMs,
+        model: result.model,
+        message: 'Kết nối API thật thành công.',
+      });
+    } catch (err) {
+      res.status(502).json({
+        ...match,
+        state: 'ERROR',
+        probed: true,
+        message: err instanceof Error ? err.message : 'Lỗi kiểm tra nhà cung cấp AI.',
+      });
+    }
+  });
+
+  // Get full store (sanitized — protected in Production)
+  app.get('/api/store', (req: Request, res: Response) => {
+    const actor = getVerifiedActor(req);
+    const sanitized = sanitizeStoreForClient(store);
+    // Respect scoped cross-project allowlist when present
+    if (actor.allowedProjects && actor.role !== 'owner' && actor.role !== 'administrator') {
+      sanitized.projects = sanitized.projects.filter((p) => hasProjectAccess(actor, p.id));
+    }
+    res.json(sanitized);
+  });
+
+  // List active projects (supports ?includeDeleted=true and ?status=..., enforces cross-project access)
   app.get('/api/projects', (req: Request, res: Response) => {
+    const actor = getVerifiedActor(req);
     const includeDeleted = req.query.includeDeleted === 'true';
     const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
     const list = store.projects.filter((p) => {
       if (!includeDeleted && p.isDeleted) return false;
       if (statusFilter && p.status !== statusFilter) return false;
+      if (!hasProjectAccess(actor, p.id)) return false;
       return true;
     });
     res.json({
       total: list.length,
       projects: list,
       mode: store.meta.mode,
-      persistenceMode: getStorageRuntimeInfo().persistenceMode,
+      persistenceMode: storageAdapter.getRuntimeInfo().persistenceMode,
     });
   });
 
@@ -2925,7 +3060,16 @@ export function createApp() {
       res.status(400).json({ error: 'Quyết định không hợp lệ.' });
       return;
     }
-    if ((gate.ownerOnly || gate.gateCode === 'GATE_03' || gate.gateCode === 'GATE_04') && role !== 'owner') {
+    if (role === 'ai_agent') {
+      res.status(403).json({
+        error: 'AI Agent tuyệt đối không được tự phê duyệt cổng quản trị thay Chủ sở hữu (Owner).',
+      });
+      return;
+    }
+    if (
+      (gate.ownerOnly || gate.gateCode === 'GATE_01' || gate.gateCode === 'GATE_03' || gate.gateCode === 'GATE_04') &&
+      !canApproveOwnerGate(getVerifiedActor(req))
+    ) {
       res.status(403).json({
         error: `Cổng ${gate.gateCode} yêu cầu quyền Chủ sở hữu (Owner) để phê duyệt hoặc từ chối.`,
       });
@@ -3791,7 +3935,7 @@ export function createApp() {
       resourceType: 'system',
       resourceId: 'tim-tech-hub',
       resourceName: 'TIM TECH HUB',
-      detail: 'Đặt lại dữ liệu demo cô lập về trạng thái ban đầu (44 hồ sơ TIM001–TIM044, 17 dịch vụ, 100 phân hệ V1.0).',
+      detail: 'Đặt lại dữ liệu demo cô lập về trạng thái ban đầu (44 hồ sơ TIM001–TIM044, 17 dịch vụ, 100+ phân hệ V2.1.0).',
       severity: 'warning',
       simulated: true,
     });
@@ -3846,7 +3990,7 @@ async function startLocalServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    const info = getStorageRuntimeInfo();
+    const info = storageAdapter.getRuntimeInfo();
     console.log(`TIM TECH HUB V${SCHEMA_VERSION} running at http://localhost:${PORT} [${info.persistenceMode}]`);
   });
 }

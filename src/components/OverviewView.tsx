@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BarChart,
   Bar,
@@ -17,6 +17,7 @@ import {
   ShieldAlert,
   FolderKanban,
   Unplug,
+  Sparkles,
 } from 'lucide-react';
 import type { HubStore, Lang, ModuleId, Project } from '../types.ts';
 import {
@@ -44,6 +45,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onOpenProject,
   onNewProject,
 }) => {
+  const [quickIdea, setQuickIdea] = useState('');
+
   const activeProjects = useMemo(
     () => store.projects.filter((p) => !p.isDeleted),
     [store.projects]
@@ -99,191 +102,207 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     return Array.from(map.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, 7);
+      .slice(0, 5);
   }, [activeProjects]);
 
   const favoriteProjects = useMemo(
-    () => activeProjects.filter((p) => p.favorite).slice(0, 5),
+    () => activeProjects.filter((p) => p.favorite).slice(0, 4),
     [activeProjects]
   );
 
+  const handleQuickLaunch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (quickIdea.trim()) {
+      try {
+        sessionStorage.setItem('tim-factory-draft', quickIdea.trim());
+      } catch {
+        // ignore
+      }
+    }
+    onNavigate('factory');
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Executive Command Banner with Generated Architectural Backdrop */}
+    <div className="space-y-3">
+      {/* Compact Executive Command Banner + One Command Quick Launch */}
       <section className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-[#0B1E3B]">
         <img
           src="/src/assets/images/command_hero_backdrop_1798202585974.jpg"
           alt=""
           referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full object-cover opacity-55"
+          className="absolute inset-0 h-full w-full object-cover opacity-50"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#0B1E3B]/95 via-[#0B1E3B]/80 to-[#0B1E3B]/45"
+          className="absolute inset-0 bg-gradient-to-r from-[#0B1E3B]/95 via-[#0B1E3B]/82 to-[#0B1E3B]/55"
         />
-        <div className="relative px-6 py-7 sm:px-8 sm:py-8 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
-          <div className="max-w-2xl space-y-2.5">
-            <p className="text-xs font-medium tracking-wide text-blue-200">
-              {tr(
-                lang,
-                'Chế độ trải nghiệm cô lập · Dữ liệu demo cục bộ · Chưa kích hoạt Production',
-                'Isolated Experience Mode · Demo Data · Production Locked'
-              )}
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white [text-wrap:balance]">
-              {tr(
-                lang,
-                'TIM TECH HUB V1.0 · AI Software Factory',
-                'TIM TECH HUB V1.0 · AI Software Factory'
-              )}
-            </h1>
-            <p className="text-sm text-slate-200 leading-relaxed max-w-xl">
-              {tr(
-                lang,
-                'Điều phối toàn bộ vòng đời phần mềm (100 phân hệ TH01–TH100): One Command, 16 Agent, Prompt Engine, 4 cổng phê duyệt và danh mục 17 dịch vụ minh bạch trạng thái kết nối.',
-                'Orchestrate the full software lifecycle (100 modules TH01–TH100): One Command, 16 Agents, Prompt Engine, 4 approval gates, and 17 honest service adapters.'
-              )}
-            </p>
+        <div className="relative px-4 py-3.5 sm:px-5 sm:py-4 space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-blue-200 truncate">
+                {tr(
+                  lang,
+                  `Experience Mode · ${store.factoryAgents.length} Agent · 100+ phân hệ TH01–TH100+ · Production khóa`,
+                  `Experience Mode · ${store.factoryAgents.length} Agents · 100+ modules TH01–TH100+ · Production Locked`
+                )}
+              </p>
+              <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-white">
+                {tr(
+                  lang,
+                  'TIM TECH HUB V2.1.0 · AI Software Factory',
+                  'TIM TECH HUB V2.1.0 · AI Software Factory'
+                )}
+              </h1>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 overflow-x-auto">
+              <button
+                onClick={onNewProject}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {tr(lang, 'Dự án mới', 'New Project')}
+              </button>
+              <button
+                onClick={() => onNavigate('wizard')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300/30 bg-blue-600/85 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                {tr(lang, 'Setup Wizard', 'Setup Wizard')}
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+
+          {/* Inline One Command Prompt Bar */}
+          <form onSubmit={handleQuickLaunch} className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 text-blue-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={quickIdea}
+                onChange={(e) => setQuickIdea(e.target.value)}
+                placeholder={tr(
+                  lang,
+                  'One Command: nhập ý tưởng dự án để AI lập Blueprint & trình GATE 01...',
+                  'One Command: enter a project idea for AI Blueprint & GATE 01 review...'
+                )}
+                className="w-full rounded-lg border border-white/20 bg-white/10 pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:border-blue-300 focus:bg-white/15"
+              />
+            </div>
             <button
-              onClick={() => onNavigate('factory')}
-              className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              type="submit"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Bot className="w-4 h-4" />
-              {tr(lang, 'One Command Factory', 'One Command Factory')}
+              <Bot className="w-3.5 h-3.5" />
+              {tr(lang, 'Khởi chạy Factory', 'Launch Factory')}
             </button>
-            <button
-              onClick={onNewProject}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              {tr(lang, 'Tạo dự án mới', 'New Project')}
-            </button>
-            <button
-              onClick={() => onNavigate('wizard')}
-              className="inline-flex items-center gap-2 rounded-lg border border-blue-300/30 bg-blue-600/85 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Wand2 className="w-4 h-4" />
-              {tr(lang, 'Setup Wizard', 'Setup Wizard')}
-            </button>
-          </div>
+          </form>
         </div>
       </section>
 
-      {/* Primary KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Compact Primary KPI Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <button
           onClick={() => onNavigate('projects')}
-          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>{tr(lang, 'Dự án đang quản trị', 'Active Projects')}</span>
-            <FolderKanban className="w-4 h-4 text-slate-400" />
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="truncate">{tr(lang, 'Dự án quản trị', 'Active Projects')}</span>
+            <FolderKanban className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </div>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white leading-tight">
             {activeProjects.length}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
             {recycleCount > 0
-              ? tr(lang, `${recycleCount} dự án trong thùng rác`, `${recycleCount} in recycle bin`)
-              : tr(lang, 'Không có dự án chờ khôi phục', 'Recycle bin empty')}
+              ? tr(lang, `${recycleCount} trong thùng rác`, `${recycleCount} in recycle`)
+              : tr(lang, 'Thùng rác trống', 'Recycle empty')}
           </p>
         </button>
 
         <button
           onClick={() => onNavigate('services')}
-          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>{tr(lang, 'Dịch vụ chưa kết nối', 'Unconnected Services')}</span>
-            <Unplug className="w-4 h-4 text-slate-400" />
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="truncate">{tr(lang, 'Chưa kết nối', 'Unconnected')}</span>
+            <Unplug className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </div>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white leading-tight">
             {unconnectedServices}
-            <span className="text-base font-normal text-slate-400">/{store.services.length}</span>
+            <span className="text-sm font-normal text-slate-400">/{store.services.length}</span>
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
             {geminiConfigured
-              ? tr(lang, 'Gemini API đã sẵn sàng trên máy chủ', 'Gemini server API ready')
-              : tr(lang, 'Chờ cấp quyền OAuth / API', 'Awaiting OAuth / API grants')}
+              ? tr(lang, 'Gemini API sẵn sàng', 'Gemini API ready')
+              : tr(lang, 'Chờ OAuth / API', 'Awaiting grants')}
           </p>
         </button>
 
         <button
           onClick={() => onNavigate('approvals')}
-          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>{tr(lang, 'Yêu cầu chờ phê duyệt', 'Pending Approvals')}</span>
-            <ShieldAlert className="w-4 h-4 text-slate-400" />
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="truncate">{tr(lang, 'Chờ phê duyệt', 'Pending Approvals')}</span>
+            <ShieldAlert className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </div>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white leading-tight">
             {pendingApprovals.length}
           </p>
-          <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400 tabular-nums">
+          <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400 tabular-nums truncate">
             {pendingApprovals.filter((a) => a.riskLevel === 'critical').length > 0
-              ? tr(lang, 'Có thao tác rủi ro nghiêm trọng', 'Contains critical risk action')
-              : tr(lang, 'Đã kiểm soát cổng rủi ro', 'Risk gates nominal')}
+              ? tr(lang, 'Có rủi ro cao', 'Critical pending')
+              : tr(lang, 'Cổng rủi ro ổn định', 'Gates nominal')}
           </p>
         </button>
 
         <button
           onClick={() => onNavigate('readiness')}
-          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>{tr(lang, 'Mức sẵn sàng trung bình', 'Average Readiness')}</span>
-            <span className="font-mono text-xs text-slate-400 tabular-nums">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="truncate">{tr(lang, 'Sẵn sàng TB', 'Avg Readiness')}</span>
+            <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
               {missingEnvCount} env
             </span>
           </div>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white leading-tight">
             {avgReadiness}%
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {tr(
-              lang,
-              `${missingEnvCount} biến môi trường chưa cấu hình`,
-              `${missingEnvCount} missing env references`
-            )}
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+            {tr(lang, `${missingEnvCount} biến chưa đặt`, `${missingEnvCount} missing envs`)}
           </p>
         </button>
       </section>
 
-      {/* Analytics Row */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                {tr(lang, 'Phân bổ vòng đời dự án', 'Project Lifecycle Distribution')}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {tr(lang, 'Số lượng dự án theo từng giai đoạn hiện tại', 'Active projects grouped by stage')}
-              </p>
-            </div>
+      {/* Compact Analytics Row */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+        <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-xs font-semibold text-slate-900 dark:text-white">
+              {tr(lang, 'Phân bổ vòng đời dự án', 'Project Lifecycle Distribution')}
+            </h2>
             <button
               onClick={() => onNavigate('projects')}
-              className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {tr(lang, 'Xem Kanban', 'Open Kanban')}
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3 h-3" />
             </button>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-44 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={lifecycleChartData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+              <BarChart data={lifecycleChartData} margin={{ top: 6, right: 6, left: -26, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tick={{ fontSize: 10, fill: '#64748B' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tick={{ fontSize: 10, fill: '#64748B' }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -294,10 +313,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     border: '1px solid rgba(148,163,184,0.3)',
                     background: '#0F172A',
                     color: '#F8FAFC',
-                    fontSize: 12,
+                    fontSize: 11,
                   }}
                 />
-                <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={42}>
+                <Bar dataKey="count" radius={[5, 5, 0, 0]} maxBarSize={36}>
                   {lifecycleChartData.map((entry, idx) => (
                     <Cell
                       key={entry.key}
@@ -310,29 +329,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <div className="mb-4">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              {tr(lang, 'Cơ cấu theo nhóm giải pháp', 'Projects by Category')}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {tr(lang, 'Top danh mục chiếm tỷ trọng cao trong hệ sinh thái', 'Leading product categories')}
-            </p>
-          </div>
-          <div className="space-y-3">
+        <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5">
+          <h2 className="text-xs font-semibold text-slate-900 dark:text-white mb-2.5">
+            {tr(lang, 'Cơ cấu theo nhóm giải pháp', 'Projects by Category')}
+          </h2>
+          <div className="space-y-2">
             {categoryChartData.map((item) => {
               const pct = Math.round((item.count / Math.max(1, activeProjects.length)) * 100);
               return (
-                <div key={item.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700 dark:text-slate-200">
+                <div key={item.name} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
                       {item.name}
                     </span>
-                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0 ml-2">
                       {item.count} · {pct}%
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
                       className="h-full rounded-full bg-blue-700 dark:bg-blue-500 transition-all"
                       style={{ width: `${pct}%` }}
@@ -345,19 +359,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </section>
 
-      {/* Bottom Operational Lists */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      {/* Compact Bottom Operational Lists */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         {/* Priority Projects */}
         <div className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              {tr(lang, 'Dự án ưu tiên theo dõi', 'Pinned Priority Projects')}
+          <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-xs font-semibold text-slate-900 dark:text-white">
+              {tr(lang, 'Dự án ưu tiên', 'Priority Projects')}
             </h2>
             <button
               onClick={() => onNavigate('projects')}
-              className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {tr(lang, 'Tất cả dự án', 'View all')}
+              {tr(lang, 'Tất cả', 'View all')}
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -365,23 +379,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 key={project.id}
                 onClick={() => onOpenProject(project)}
-                className="w-full px-5 py-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors flex items-center justify-between gap-4 cursor-pointer"
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-white">
-                    <span className="truncate">{project.name}</span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                  <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                    {project.name}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                     <span className="font-mono">{project.code}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>{project.category}</span>
                     <span aria-hidden="true"> · </span>
                     <span className={LIFECYCLE_LABELS[project.status].tone}>
                       {LIFECYCLE_LABELS[project.status][lang]}
                     </span>
                   </p>
                 </div>
-                <span className="font-mono text-xs font-medium tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+                <span className="font-mono text-[11px] font-medium tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
                   {project.progress}%
                 </span>
               </button>
@@ -391,28 +403,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         {/* Recent Audit Activity */}
         <div className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              {tr(lang, 'Nhật ký hoạt động gần đây', 'Recent Audit Activity')}
+          <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-xs font-semibold text-slate-900 dark:text-white">
+              {tr(lang, 'Hoạt động gần đây', 'Recent Activity')}
             </h2>
             <button
               onClick={() => onNavigate('audit')}
-              className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {tr(lang, 'Mở nhật ký', 'Full log')}
+              {tr(lang, 'Nhật ký', 'Full log')}
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {store.auditLogs.slice(0, 5).map((log) => (
-              <div key={log.id} className="px-5 py-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-sm text-slate-800 dark:text-slate-200 leading-snug">
-                    <span className="font-medium">{log.resourceName}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span className="text-slate-600 dark:text-slate-400">{log.detail}</span>
-                  </p>
-                </div>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            {store.auditLogs.slice(0, 4).map((log) => (
+              <div key={log.id} className="px-3.5 py-2">
+                <p className="text-xs text-slate-800 dark:text-slate-200 truncate">
+                  <span className="font-medium">{log.resourceName}</span>
+                  <span aria-hidden="true"> · </span>
+                  <span className="text-slate-600 dark:text-slate-400">{log.detail}</span>
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
                   {formatDateTime(log.timestamp, lang)}
                   <span aria-hidden="true"> · </span>
                   {log.actor}

@@ -51,7 +51,15 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
   const [tab, setTab] = useState<FactoryTab>('one_command');
 
   // One Command state
-  const [ideaText, setIdeaText] = useState('');
+  const [ideaText, setIdeaText] = useState(() => {
+    try {
+      const draft = sessionStorage.getItem('tim-factory-draft') || '';
+      if (draft) sessionStorage.removeItem('tim-factory-draft');
+      return draft;
+    } catch {
+      return '';
+    }
+  });
   const [runningOneCmd, setRunningOneCmd] = useState(false);
   const [promotingId, setPromotingId] = useState<string | null>(null);
 
