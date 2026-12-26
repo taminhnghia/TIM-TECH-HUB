@@ -10,15 +10,17 @@ import {
   GitBranch,
   Globe,
 } from 'lucide-react';
-import type { HubStore, Lang, ModuleId, ServiceItem } from '../types.ts';
+import type { HubStore, Lang, ModuleId, RoleId, ServiceItem } from '../types.ts';
 import { formatDateTime, tr } from '../i18n.ts';
 import { apiRequest } from '../api.ts';
 import { AdaptersStatusPanel } from './AdaptersStatusPanel.tsx';
+import { DeploymentProbeAndEnvPanel } from './Smp05Workbench.tsx';
 
 interface ControlCentersProps {
   mode: 'services' | 'github' | 'vercel' | 'database' | 'payments';
   store: HubStore;
   lang: Lang;
+  role: RoleId;
   onRefresh: () => Promise<void>;
   onNavigate: (module: ModuleId) => void;
   onNotify: (msg: string, tone?: 'info' | 'error') => void;
@@ -28,6 +30,7 @@ export const ControlCentersView: React.FC<ControlCentersProps> = ({
   mode,
   store,
   lang,
+  role,
   onRefresh,
   onNavigate,
   onNotify,
@@ -403,6 +406,7 @@ export const ControlCentersView: React.FC<ControlCentersProps> = ({
             </tbody>
           </table>
         </div>
+        <DeploymentProbeAndEnvPanel lang={lang} role={role} onNotify={onNotify} />
       </div>
     );
   }

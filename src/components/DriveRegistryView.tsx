@@ -14,6 +14,8 @@ import { tr } from '../i18n.ts';
 
 interface DriveRegistryResponse {
   schemaVersion: string;
+  persistenceMode?: string;
+  storeVersion?: number;
   logicalFolders: string[];
   entries: DriveRegistryEntry[];
   oauthConnected: boolean;
@@ -75,6 +77,25 @@ export const DriveRegistryView: React.FC<{
     }
   };
 
+  const handleSyncMetadata = async (entry: DriveRegistryEntry) => {
+    try {
+      await apiRequest(`/api/v3/drive-registry/${entry.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      });
+      await load();
+      onNotify(
+        tr(
+          lang,
+          `Đã lưu checksum cục bộ cho ${entry.code} (chờ Google Drive OAuth read-only).`,
+          `Persisted local checksum metadata for ${entry.code} (awaiting Drive OAuth).`
+        )
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Sync failed', 'error');
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -86,6 +107,11 @@ export const DriveRegistryView: React.FC<{
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {data?.note || tr(lang, 'Đang tải trạng thái kho...', 'Loading registry...')}
           </p>
+          {data?.persistenceMode && (
+            <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 mt-1">
+              PERSISTED · {data.persistenceMode} · v{data.storeVersion ?? 1}
+            </p>
+          )}
         </div>
         <button
           onClick={load}
@@ -152,12 +178,22 @@ export const DriveRegistryView: React.FC<{
               <p className="text-[10px] font-mono text-slate-500 truncate">
                 ID: {entry.externalId}
               </p>
+              {entry.checksum && (
+                <p className="text-[10px] font-mono text-slate-500 truncate">
+                  Checksum: {entry.checksum}
+                </p>
+              )}
             </div>
 
             <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-              <span className="text-[10px] text-slate-500">
-                {entry.logicalFolders.length} {tr(lang, 'thư mục logic', 'logical folders')}
-              </span>
+              <button
+                type="button"
+                onClick={() => handleSyncMetadata(entry)}
+                disabled={role === 'viewer'}
+                className="text-[10px] font-medium text-blue-700 dark:text-blue-400 hover:underline disabled:opacity-50 cursor-pointer"
+              >
+                {tr(lang, 'Cập nhật checksum', 'Sync checksum')}
+              </button>
               <a
                 href={entry.url}
                 target="_blank"

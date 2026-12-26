@@ -21,7 +21,7 @@ async function withServer(app, fn) {
 
 test('Master seed V3.0.0 contains 44 TIM001-TIM044 profiles, 18 agents, and Anthropic/OpenAI/Gemini gateways', () => {
   const store = createSeedStore();
-  assert.equal(store.meta.schemaVersion, '3.0.0');
+  assert.equal(store.meta.schemaVersion, '3.1.0');
   const timProjects = store.projects.filter((p) => /^TIM\d{3}$/.test(p.code));
   assert.equal(timProjects.length, 44);
   assert.equal(store.factoryAgents.length, 18);
@@ -70,7 +70,7 @@ test('Core Experience Mode API endpoints, workflow states, testing matrix, adapt
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
     const healthJson = await health.json();
     assert.equal(healthJson.ok, true);
-    assert.equal(healthJson.schemaVersion, '3.0.0');
+    assert.equal(healthJson.schemaVersion, '3.1.0');
     assert.equal(healthJson.projectsCount, 44);
     assert.equal(healthJson.agentsCount, 18);
 
@@ -89,13 +89,13 @@ test('Core Experience Mode API endpoints, workflow states, testing matrix, adapt
     const adpRes = await fetch(`${base}/api/adapters/status`);
     assert.equal(adpRes.status, 200);
     const adpJson = await adpRes.json();
-    assert.equal(adpJson.schemaVersion, '3.0.0');
+    assert.equal(adpJson.schemaVersion, '3.1.0');
     assert.ok(adpJson.adapters.some((a) => a.id === 'google_ai_studio' && a.state === 'MANUAL_HANDOFF'));
 
     const matrixRes = await fetch(`${base}/api/testing/matrix`);
     assert.equal(matrixRes.status, 200);
     const matrixJson = await matrixRes.json();
-    assert.equal(matrixJson.schemaVersion, '3.0.0');
+    assert.equal(matrixJson.schemaVersion, '3.1.0');
     assert.ok(matrixJson.checks.some((c) => c.id === 'playwright_e2e' && c.status === 'NOT_RUN'));
     assert.ok(matrixJson.checks.some((c) => c.id === 'live_vercel_preview' && c.status === 'BLOCKED'));
 
@@ -251,7 +251,7 @@ test('Production mode blocks unauthenticated reads/writes, blocks reset-demo unc
       const hJson = await health.json();
       assert.equal(hJson.ok, true);
       assert.equal(hJson.status, 'ok');
-      assert.equal(hJson.version, '3.0.0');
+      assert.equal(hJson.version, '3.1.0');
       assert.equal(hJson.projectsCount, undefined);
       assert.equal(hJson.persistenceMode, undefined);
     });
@@ -351,7 +351,7 @@ test('Store sanitization never leaks passcodeHash or passcodeSalt to client', as
     const store = await res.json();
     assert.equal(store.ownerIdentity.passcodeHash, null);
     assert.equal(store.ownerIdentity.passcodeSalt, null);
-    assert.equal(store.runtime.schemaVersion, '3.0.0');
+    assert.equal(store.runtime.schemaVersion, '3.1.0');
   });
 });
 
@@ -463,7 +463,7 @@ test('V3.0 Drive Registry, SOCIVI Orchestrator HOLD guards, and Customer Zero ho
     const sumRes = await fetch(`${base}/api/v3/customer-zero/summary`);
     assert.equal(sumRes.status, 200);
     const sum = await sumRes.json();
-    assert.equal(sum.schemaVersion, '3.0.0');
+    assert.equal(sum.schemaVersion, '3.1.0');
     assert.equal(sum.metrics.status, 'NOT_AVAILABLE');
     assert.equal(sum.metrics.intakeToPreviewLeadTimeMin, null);
 
@@ -515,3 +515,119 @@ test('V3.0 Drive Registry, SOCIVI Orchestrator HOLD guards, and Customer Zero ho
     assert.equal(dupPkg.status, 409);
   });
 });
+
+test('SMP05 Automated Fix Engine, SSRF guard, names-only env checklist, and execution logs work', async () => {
+  const app = createApp();
+  await withServer(app, async (base) => {
+    // Fix Engine classifies TS_ERROR & PEER_DEP_CONFLICT honestly as MANUAL_HANDOFF with null cost
+    const tsRes = await fetch(`${base}/api/factory/fix-runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({
+        branch: 'smp05/test-fix',
+        logText: "src/App.tsx(12,5): error TS2322: Type 'string' is not assignable to type 'number'.",
+      }),
+    });
+    assert.equal(tsRes.status, 201);
+    const tsRun = await tsRes.json();
+    assert.equal(tsRun.category, 'TS_ERROR');
+    assert.equal(tsRun.status, 'MANUAL_HANDOFF');
+    assert.equal(tsRun.costUsd, null);
+    assert.equal(tsRun.costStatus, 'NOT_AVAILABLE');
+
+    const peerRes = await fetch(`${base}/api/factory/fix-runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({
+        branch: 'smp05/peer-fix',
+        logText: 'npm error ERESOLVE unable to resolve dependency tree',
+      }),
+    });
+    assert.equal(peerRes.status, 201);
+    const peerRun = await peerRes.json();
+    assert.equal(peerRun.category, 'PEER_DEP_CONFLICT');
+
+    // Secret in log must be blocked (400)
+    const secretRes = await fetch(`${base}/api/factory/fix-runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({
+        logText: 'error with leaked key sk-1234567890abcdefghijklmnop',
+      }),
+    });
+    assert.equal(secretRes.status, 400);
+
+    // SSRF guard must block loopback, metadata, private IP, and http://
+    for (const badUrl of [
+      'http://example.com',
+      'https://127.0.0.1/admin',
+      'https://169.254.169.254/latest/meta-data',
+      'https://localhost:3000/api/store',
+      'https://192.168.1.1/',
+    ]) {
+      const probeRes = await fetch(`${base}/api/smp05/deployments/probe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+        body: JSON.stringify({ url: badUrl }),
+      });
+      assert.equal(probeRes.status, 400, `SSRF guard must block ${badUrl}`);
+    }
+
+    // Env checklist returns ONLY key names, never secret values
+    const envRes = await fetch(`${base}/api/smp05/env-checklist`);
+    assert.equal(envRes.status, 200);
+    const envJson = await envRes.json();
+    assert.ok(Array.isArray(envJson.serverKeys) && envJson.serverKeys.length >= 10);
+    for (const item of envJson.serverKeys) {
+      assert.equal('value' in item, false);
+      assert.equal('secret' in item, false);
+      assert.equal(typeof item.presentInServerEnv, 'boolean');
+    }
+
+    // Execution logs include the newly persisted fix runs
+    const logRes = await fetch(`${base}/api/factory/execution-logs`);
+    assert.equal(logRes.status, 200);
+    const logJson = await logRes.json();
+    assert.ok(logJson.logs.length >= 2);
+  });
+});
+
+test('SMP05 persistent store holds Drive/SOCIVI, blocks AI prompt approval, and enforces SOCIVI publish evidence', async () => {
+  const app = createApp();
+  await withServer(app, async (base) => {
+    const storeRes = await fetch(`${base}/api/store`);
+    const store = await storeRes.json();
+    assert.ok(Array.isArray(store.driveRegistry) && store.driveRegistry.length >= 3);
+    assert.ok(Array.isArray(store.sociviPackages) && store.sociviPackages.length >= 3);
+
+    // AI agent cannot approve prompt version (403)
+    const firstPv = store.promptVersions[0];
+    if (firstPv) {
+      const aiApprove = await fetch(`${base}/api/factory/prompts/${firstPv.id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-tim-role': 'ai_agent' },
+      });
+      assert.equal(aiApprove.status, 403);
+    }
+
+    // SOCIVI record_published without postId + HTTPS permalink MUST fail 400
+    const badPub = await fetch(`${base}/api/v3/socivi/packages/soc-roar-rwa001`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({ action: 'record_published', postId: '', permalink: 'http://localhost' }),
+    });
+    assert.equal(badPub.status, 400);
+
+    // Drive metadata sync updates checksum without marking verified (no OAuth yet)
+    const syncRes = await fetch(`${base}/api/v3/drive-registry/drv-central-19`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(syncRes.status, 200);
+    const synced = await syncRes.json();
+    assert.ok(typeof synced.checksum === 'string' && synced.checksum.startsWith('sha256:'));
+    assert.equal(synced.syncState, 'configuration_required');
+  });
+});
+

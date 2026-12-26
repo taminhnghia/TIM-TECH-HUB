@@ -149,6 +149,9 @@ export function filterStoreByProjectScope<
     improvements: Array<{ projectId: string }>;
     factoryBlueprints: Array<{ linkedProjectId?: string | null }>;
     auditLogs: Array<{ resourceType: string; resourceId?: string | null }>;
+    driveRegistry?: Array<{ projectId?: string | null }>;
+    automatedFixRuns?: Array<{ projectId?: string | null }>;
+    factoryExecutionLogs?: Array<{ projectId?: string | null }>;
   }
 >(store: T, actor: ResolvedActor): T {
   if (actor.role === 'owner' || actor.role === 'administrator' || actor.isDemoPreview) {
@@ -185,6 +188,15 @@ export function filterStoreByProjectScope<
     auditLogs: store.auditLogs.filter(
       (a) => a.resourceType === 'project' && a.resourceId && allowedProjectIds.has(a.resourceId)
     ),
+    ...(Array.isArray(store.driveRegistry)
+      ? { driveRegistry: store.driveRegistry.filter((d) => d.projectId && allowedProjectIds.has(d.projectId)) }
+      : {}),
+    ...(Array.isArray(store.automatedFixRuns)
+      ? { automatedFixRuns: store.automatedFixRuns.filter((f) => f.projectId && allowedProjectIds.has(f.projectId)) }
+      : {}),
+    ...(Array.isArray(store.factoryExecutionLogs)
+      ? { factoryExecutionLogs: store.factoryExecutionLogs.filter((l) => l.projectId && allowedProjectIds.has(l.projectId)) }
+      : {}),
   };
 }
 

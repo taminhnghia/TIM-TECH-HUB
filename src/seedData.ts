@@ -46,6 +46,7 @@ import {
   INITIAL_REPO_LINKS,
   INITIAL_REPOSITORIES,
 } from './portfolioSeed.ts';
+import { V3_INITIAL_DRIVE_REGISTRY, V3_INITIAL_SOCIVI_PACKAGES } from './v3Data.ts';
 
 const NOW = '2026-12-25T04:30:00.000Z';
 
@@ -2412,10 +2413,14 @@ export function createSeedStore(): HubStore {
     portfolioAudits: structuredClone(INITIAL_PORTFOLIO_AUDITS),
     batchPlans: structuredClone(INITIAL_BATCH_PLANS),
     discoverySync: structuredClone(INITIAL_DISCOVERY_SYNC),
+    driveRegistry: structuredClone(V3_INITIAL_DRIVE_REGISTRY),
+    sociviPackages: structuredClone(V3_INITIAL_SOCIVI_PACKAGES),
+    automatedFixRuns: [],
+    factoryExecutionLogs: [],
     meta: {
       initializedAt: NOW,
       mode: 'experience_demo',
-      schemaVersion: '3.0.0',
+      schemaVersion: '3.1.0',
     },
   };
   return ensureMasterPortfolio(base, buildDefaultReadiness);

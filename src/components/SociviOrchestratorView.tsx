@@ -15,6 +15,8 @@ import { tr } from '../i18n.ts';
 
 interface SociviResponse {
   schemaVersion: string;
+  persistenceMode?: string;
+  storeVersion?: number;
   orchestratorOnly: boolean;
   sociviConnected: boolean;
   quotaPolicy: {
@@ -98,6 +100,23 @@ export const SociviOrchestratorView: React.FC<{
     }
   };
 
+  const handlePackageAction = async (pkg: SociviPackage, action: 'hold' | 'approve_dry_run') => {
+    try {
+      await apiRequest(`/api/v3/socivi/packages/${pkg.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action }),
+      });
+      await load();
+      onNotify(
+        action === 'hold'
+          ? tr(lang, `Đã đưa ${pkg.contentCode} về HOLD.`, `Moved ${pkg.contentCode} back to HOLD.`)
+          : tr(lang, `Owner đã duyệt ${pkg.contentCode} sẵn sàng Dry-Run (MANUAL_HANDOFF).`, `Owner approved ${pkg.contentCode} for Dry-Run (MANUAL_HANDOFF).`)
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Action failed', 'error');
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -109,6 +128,11 @@ export const SociviOrchestratorView: React.FC<{
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {data?.note || tr(lang, 'Đang tải...', 'Loading...')}
           </p>
+          {data?.persistenceMode && (
+            <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 mt-1">
+              PERSISTED · {data.persistenceMode} · v{data.storeVersion ?? 1} · MANUAL_HANDOFF
+            </p>
+          )}
         </div>
         <button
           onClick={load}
@@ -191,13 +215,31 @@ export const SociviOrchestratorView: React.FC<{
                 </p>
                 <p className="text-[11px] text-slate-500">{pkg.sourceNote}</p>
               </div>
-              <button
-                onClick={() => handleDryRun(pkg)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1E3B] dark:bg-blue-600 px-3 py-1.5 text-[11px] font-medium text-white shrink-0 self-start cursor-pointer"
-              >
-                <Play className="w-3 h-3" />
-                {tr(lang, 'Kiểm tra Dry-Run', 'Test Dry-Run')}
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-start">
+                {(role === 'owner' || role === 'administrator') && pkg.status === 'HOLD' && (
+                  <button
+                    onClick={() => handlePackageAction(pkg, 'approve_dry_run')}
+                    className="rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300 px-2.5 py-1.5 text-[11px] font-medium cursor-pointer"
+                  >
+                    {tr(lang, 'Duyệt Dry-Run', 'Approve Dry-Run')}
+                  </button>
+                )}
+                {role !== 'viewer' && pkg.status === 'DRY_RUN_READY' && (
+                  <button
+                    onClick={() => handlePackageAction(pkg, 'hold')}
+                    className="rounded-lg border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300 px-2.5 py-1.5 text-[11px] font-medium cursor-pointer"
+                  >
+                    {tr(lang, 'Đưa về HOLD', 'Hold')}
+                  </button>
+                )}
+                <button
+                  onClick={() => handleDryRun(pkg)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1E3B] dark:bg-blue-600 px-3 py-1.5 text-[11px] font-medium text-white cursor-pointer"
+                >
+                  <Play className="w-3 h-3" />
+                  {tr(lang, 'Kiểm tra Dry-Run', 'Test Dry-Run')}
+                </button>
+              </div>
             </div>
 
             {pkg.media.length > 0 && (

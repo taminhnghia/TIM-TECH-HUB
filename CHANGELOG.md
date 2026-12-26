@@ -1,5 +1,19 @@
 # CHANGELOG.md
 
+## V3.1.0 (2026-12-26) — SMP05 Autonomous AI Software Factory & Enterprise Operations
+
+### Persistence & Database
+- **Moved Drive Registry & SOCIVI into Persistent `HubStore`**: Eliminated module-level RAM arrays (`let driveRegistry`, `let sociviPackages`); all Drive mappings, SOCIVI packages, Automated Fix runs, and Factory Execution Logs now persist inside `HubStore` with async `persistOrRespond()` and HTTP `409 VERSION_CONFLICT` optimistic locking.
+- **Incremental Supabase Migration (`supabase/migrations/0002_smp05_persistent_operations.sql`)**: Added non-destructive tables with RLS, unique constraints, indexes, and optimistic lock `version` columns for `drive_registry`, `socivi_packages`, `automated_fix_runs`, `factory_execution_logs`, and `approval_gate_history`.
+- **Append-Only Gate History**: Every decision on `POST /api/factory/gates/:id/decide` appends an immutable record to `gate.decisionHistory` and `store.factoryExecutionLogs`.
+
+### Security & Factory Execution
+- **SSRF Guard (`validatePublicHttpsTarget`)**: Blocks `http://`, `localhost`, `127.*`, `10.*`, `172.16-31.*`, `192.168.*`, `169.254.*`, `::1`, embedded URL credentials, and metadata hosts across deployment probes, Drive mappings, Fix Engine evidence URLs, and SOCIVI permalinks.
+- **Automated Fix Engine (`POST /api/factory/fix-runs`)**: Deterministic build/CI log classifier (`TS_ERROR`, `PEER_DEP_CONFLICT`, `MISSING_DEPENDENCY`, `ENV_MISSING`, `ESLINT_ERROR`, `BUILD_TIMEOUT`, `SECURITY_ALERT`) producing honest `MANUAL_HANDOFF` remediation plans with `costStatus: 'NOT_AVAILABLE'` and secret-leak rejection.
+- **Prompt Version Diff & Owner Approval (`POST /api/factory/prompts/:id/approve`)**: Line-by-line diff viewer inside `FactoryView.tsx` with Owner-only approval (blocks AI Agent `403`).
+- **Deployment HTTPS Probe & Names-Only Env Checklist**: Added `POST /api/smp05/deployments/probe` and `GET /api/smp05/env-checklist` (returns ONLY key names & presence flags, never secret values) with Markdown export inside Vercel Deployment Center.
+- **SOCIVI Controls**: Added `PATCH /api/v3/socivi/packages/:id` for Owner HOLD/Approve Dry-Run transitions and strict `PUBLISHED_VERIFIED` evidence validation (`postId` + public HTTPS `permalink`).
+
 ## V3.0.0 (2026-12-26) — Customer Zero | One Command to Verified Production
 
 ### P0 Defects Fixed

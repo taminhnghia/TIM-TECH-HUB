@@ -1010,6 +1010,7 @@ export default function App() {
                   mode={module}
                   store={store}
                   lang={lang}
+                  role={role}
                   onRefresh={loadStore}
                   onNavigate={(m) => navigate(m)}
                   onNotify={notify}

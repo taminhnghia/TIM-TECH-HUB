@@ -13,6 +13,7 @@ import {
   Pause,
   Play,
   ShieldAlert,
+  Wrench,
 } from 'lucide-react';
 import {
   BarChart,
@@ -26,6 +27,7 @@ import {
 import type { HubStore, Lang, ModuleId, RoleId } from '../types.ts';
 import { formatDateTime, tr } from '../i18n.ts';
 import { apiRequest } from '../api.ts';
+import { AutomatedFixEnginePanel, PromptDiffPanel } from './Smp05Workbench.tsx';
 
 interface FactoryViewProps {
   store: HubStore;
@@ -37,7 +39,7 @@ interface FactoryViewProps {
   onNotify: (msg: string, tone?: 'info' | 'error') => void;
 }
 
-type FactoryTab = 'one_command' | 'agents' | 'prompts' | 'gateways' | 'iterations' | 'costs';
+type FactoryTab = 'one_command' | 'agents' | 'prompts' | 'fix_engine' | 'gateways' | 'iterations' | 'costs';
 
 export const FactoryView: React.FC<FactoryViewProps> = ({
   store,
@@ -120,7 +122,13 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
     try {
       await apiRequest(`/api/factory/blueprints/${bpId}/promote`, { method: 'POST' });
       await onRefresh();
-      onNotify(tr(lang, 'Đã duyệt GATE 01, tạo Project 360, SMP01 và Durable Workflow.', 'Promoted to Project 360 with SMP01 and workflow.'));
+      onNotify(
+        tr(
+          lang,
+          'Đã tạo Project 360, bản nháp SMP01 và Durable Workflow dừng chờ Owner duyệt GATE 01.',
+          'Created Project 360, draft SMP01, and workflow paused at GATE 01 awaiting Owner approval.'
+        )
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Promote failed', 'error');
     } finally {
@@ -247,8 +255,9 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
 
   const tabs: Array<{ id: FactoryTab; labelVi: string; labelEn: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'one_command', labelVi: 'One Command', labelEn: 'One Command', icon: Sparkles },
-    { id: 'agents', labelVi: 'Đội ngũ Agent (16)', labelEn: 'Multi-Agent (16)', icon: Bot },
-    { id: 'prompts', labelVi: 'Prompt Engine', labelEn: 'Prompt Engine', icon: FileCode2 },
+    { id: 'agents', labelVi: `Đội ngũ Agent (${store.factoryAgents.length})`, labelEn: `Multi-Agent (${store.factoryAgents.length})`, icon: Bot },
+    { id: 'prompts', labelVi: 'Prompt Engine & Diff', labelEn: 'Prompt Engine & Diff', icon: FileCode2 },
+    { id: 'fix_engine', labelVi: 'Fix Engine & Logs', labelEn: 'Fix Engine & Logs', icon: Wrench },
     { id: 'gateways', labelVi: 'Dev Gateway', labelEn: 'Dev Gateway', icon: Cpu },
     { id: 'iterations', labelVi: 'Auto Iteration', labelEn: 'Auto Iteration', icon: Repeat },
     { id: 'costs', labelVi: 'AI Cost Control', labelEn: 'AI Cost Control', icon: Wallet },
@@ -259,7 +268,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            {tr(lang, 'AI Software Factory V1.0 (TH61–TH100)', 'AI Software Factory V1.0 (TH61–TH100)')}
+            {tr(lang, 'AI Software Factory · SMP05 (V3.1.0)', 'AI Software Factory · SMP05 (V3.1.0)')}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {tr(
@@ -600,7 +609,25 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
               </div>
             ))}
           </div>
+          <PromptDiffPanel
+            prompts={store.promptVersions}
+            lang={lang}
+            role={role}
+            onRefresh={onRefresh}
+            onNotify={onNotify}
+          />
         </div>
+      )}
+
+      {/* TAB 3B: SMP05 AUTOMATED FIX ENGINE & EXECUTION LOGS */}
+      {tab === 'fix_engine' && (
+        <AutomatedFixEnginePanel
+          store={store}
+          lang={lang}
+          role={role}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+        />
       )}
 
       {/* TAB 4: DEV GATEWAY */}

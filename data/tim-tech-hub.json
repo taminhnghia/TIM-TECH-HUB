@@ -1,173 +1,6 @@
 {
   "projects": [
     {
-      "id": "prj-my489w4k-a55l",
-      "code": "ROAR-P11",
-      "name": "ROAR Coffee P11 Social Media Orchestrator",
-      "description": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
-      "descriptionEn": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
-      "category": "AI Factory Project",
-      "industry": "Technology",
-      "businessModel": "Tối ưu nhịp đăng 2–5 slot/ngày giờ Việt Nam (ICT) trong hạn mức render Dot 150/ngày.",
-      "owner": "owner@tim.demo",
-      "team": [
-        "owner@tim.demo"
-      ],
-      "repository": "",
-      "domain": "",
-      "deploymentUrl": "",
-      "techStack": [
-        "TypeScript",
-        "React",
-        "Express"
-      ],
-      "environments": [
-        "development",
-        "experience"
-      ],
-      "services": [
-        "github",
-        "vercel"
-      ],
-      "dependencies": [],
-      "version": "0.1.0-alpha",
-      "status": "PLANNING",
-      "priority": "high",
-      "progress": 15,
-      "budgetUsd": 100,
-      "operatingCostUsd": 0,
-      "tags": [
-        "OneCommand",
-        "AI-Factory"
-      ],
-      "favorite": true,
-      "templateId": "tpl-custom",
-      "docsCount": 1,
-      "promptsCount": 1,
-      "customFields": [
-        {
-          "key": "positioning",
-          "label": "Định vị",
-          "value": "TIM TECH HUB chỉ đóng vai trò Orchestrator — SOCIVI giữ toàn bộ logic sản xuất nội dung."
-        }
-      ],
-      "lifecycleHistory": [
-        {
-          "from": null,
-          "to": "PLANNING",
-          "at": "2026-12-26T09:39:32.708Z",
-          "by": "owner@tim.demo",
-          "note": "Khởi tạo từ One Command Blueprint ROAR-P11"
-        }
-      ],
-      "readiness": [
-        {
-          "id": "rd-source",
-          "category": "source_code",
-          "label": "Mã nguồn & kiểm soát phiên bản",
-          "labelEn": "Source code & version control",
-          "stage": "unconfigured",
-          "note": "Chưa kết nối GitHub OAuth thực tế",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-build",
-          "category": "build",
-          "label": "Build & Preview Deployment",
-          "labelEn": "Build & Preview Deployment",
-          "stage": "unconfigured",
-          "note": "Cần xác thực dự án trên Vercel",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-db",
-          "category": "database",
-          "label": "Cơ sở dữ liệu & chính sách sao lưu",
-          "labelEn": "Database & backup policy",
-          "stage": "unconfigured",
-          "note": "Chưa cấp quyền Supabase / Base44",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-auth",
-          "category": "auth",
-          "label": "Xác thực & phân quyền (Auth/RBAC)",
-          "labelEn": "Authentication & RBAC",
-          "stage": "unconfigured",
-          "note": "Thiết kế ở mức cấu hình mẫu",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-payment",
-          "category": "payment",
-          "label": "Thanh toán & Sandbox Webhook",
-          "labelEn": "Payment & Sandbox Webhook",
-          "stage": "unconfigured",
-          "note": "Không thu tiền thật trong chế độ trải nghiệm",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-email",
-          "category": "email",
-          "label": "Email giao dịch (Resend / Brevo)",
-          "labelEn": "Transactional Email (Resend / Brevo)",
-          "stage": "unconfigured",
-          "note": "Chưa xác minh DNS SPF/DKIM",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-domain",
-          "category": "domain",
-          "label": "Tên miền & chứng chỉ SSL",
-          "labelEn": "Domain & SSL certificate",
-          "stage": "unconfigured",
-          "note": "Chưa liên kết tên miền production",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-security",
-          "category": "security",
-          "label": "Bảo mật & Secret Vault",
-          "labelEn": "Security & Secret Vault",
-          "stage": "configured",
-          "note": "Nguyên tắc không lưu secret dạng plaintext",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-backup",
-          "category": "backup",
-          "label": "Kế hoạch sao lưu & khôi phục",
-          "labelEn": "Backup & recovery plan",
-          "stage": "unconfigured",
-          "note": "Chưa kiểm thử quy trình khôi phục",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-monitoring",
-          "category": "monitoring",
-          "label": "Giám sát lỗi & hiệu năng",
-          "labelEn": "Error monitoring & performance",
-          "stage": "unconfigured",
-          "note": "Chưa kết nối Sentry",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "id": "rd-business",
-          "category": "business",
-          "label": "Nghiệm thu luồng nghiệp vụ E2E",
-          "labelEn": "Business E2E acceptance",
-          "stage": "unconfigured",
-          "note": "Chờ kết nối môi trường staging",
-          "updatedAt": "2026-12-25T04:30:00.000Z"
-        }
-      ],
-      "isDeleted": false,
-      "deletedAt": null,
-      "approvalRequiredForProd": true,
-      "createdAt": "2026-12-26T09:39:32.708Z",
-      "updatedAt": "2026-12-26T09:39:32.708Z"
-    },
-    {
       "id": "prj-tim001",
       "code": "TIM001",
       "name": "TIM TECH HUB",
@@ -8685,53 +8518,15 @@
   "acceptanceReports": [],
   "auditLogs": [
     {
-      "id": "aud-my489w6c-qrpj",
-      "timestamp": "2026-12-26T09:39:32.772Z",
+      "id": "aud-my49jchm-i569",
+      "timestamp": "2026-12-26T10:14:53.434Z",
       "actor": "owner@tim.demo",
       "role": "owner",
-      "action": "factory.iteration_step",
-      "resourceType": "factory",
-      "resourceId": "iter-1",
-      "resourceName": "Vòng lặp MVP ROAR Coffee Loyalty",
-      "detail": "Chạy vòng 2/4 (costStatus: NOT_AVAILABLE).",
-      "severity": "info",
-      "simulated": false
-    },
-    {
-      "id": "aud-my489w5u-zdf4",
-      "timestamp": "2026-12-26T09:39:32.754Z",
-      "actor": "owner@tim.demo",
-      "role": "owner",
-      "action": "workflow.verified",
-      "resourceType": "workflow",
-      "resourceId": "wf-my489w4k-r8hv",
-      "resourceName": "One Command Pipeline: ROAR Coffee P11 Social Media Orchestrator",
-      "detail": "Đã xác minh bằng chứng HTTPS (https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705) bởi owner@tim.demo. (outputHash: sha256:db768848a4d43d10)",
-      "severity": "info",
-      "simulated": false
-    },
-    {
-      "id": "aud-my489w5c-reg3",
-      "timestamp": "2026-12-26T09:39:32.736Z",
-      "actor": "owner@tim.demo",
-      "role": "owner",
-      "action": "gate.gate_01_approved",
-      "resourceType": "approval",
-      "resourceId": "gate-my489w4k-ywmc",
-      "resourceName": "GATE 01 – Phê duyệt phạm vi ROAR-P11",
-      "detail": "GATE_01: approved — Human Owner scope review",
-      "severity": "warning"
-    },
-    {
-      "id": "aud-my489w4k-f5od",
-      "timestamp": "2026-12-26T09:39:32.708Z",
-      "actor": "owner@tim.demo",
-      "role": "owner",
-      "action": "factory.blueprint_promoted",
-      "resourceType": "factory",
-      "resourceId": "prj-my489w4k-a55l",
-      "resourceName": "ROAR Coffee P11 Social Media Orchestrator",
-      "detail": "Chuyển Blueprint ROAR-P11 thành Project 360 (rev 1 · sha256:74e11ba25eec5d98); GATE 01 giữ trạng thái \"pending\" chờ Owner duyệt.",
+      "action": "smp05.drive_metadata_synced",
+      "resourceType": "service",
+      "resourceId": "drv-central-19",
+      "resourceName": "Kho trung tâm 19 dự án (Google Drive)",
+      "detail": "Cập nhật metadata/checksum cục bộ sha256:080fe1a7d42aa0ee (chưa kết nối Google Drive OAuth).",
       "severity": "info"
     },
     {
@@ -9431,8 +9226,8 @@
         "React",
         "Express"
       ],
-      "status": "promoted",
-      "linkedProjectId": "prj-my489w4k-a55l",
+      "status": "awaiting_gate01",
+      "linkedProjectId": null,
       "modelUsed": "seed-blueprint",
       "createdBy": "System Seed",
       "createdAt": "2026-12-25T04:30:00.000Z"
@@ -9809,40 +9604,6 @@
   ],
   "promptVersions": [
     {
-      "id": "pv-my489w4k-bamb",
-      "projectId": "prj-my489w4k-a55l",
-      "versionTag": "SMP01",
-      "kind": "super_mega_prompt",
-      "title": "ROAR Coffee P11 Social Media Orchestrator – SMP01",
-      "goal": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
-      "scope": [
-        "Đăng ký nguồn ROAR Social Media Cloud theo folderId cố định",
-        "Kiểm soát duplicate contentCode + revision (HTTP 409)",
-        "Chặn dry-run và render khi gói ở trạng thái HOLD (HTTP 409)",
-        "Bắt buộc GATE 01 revisionHash trước khi tạo SMP01 thực thi"
-      ],
-      "technicalRequirements": [
-        "TypeScript + Express + React + V3 Drive Registry + SOCIVI Orchestrator Contract (Dry-run only).",
-        "TypeScript",
-        "React",
-        "Express"
-      ],
-      "acceptanceCriteria": [
-        "Promote giữ nguyên GATE 01 pending",
-        "Không auto-complete khi thiếu evidenceUrl HTTPS",
-        "Chi phí iteration ghi NOT_AVAILABLE khi chưa có telemetry thật"
-      ],
-      "preservationConstraints": [
-        "Không kích hoạt thanh toán thật trước GATE 04",
-        "Không lưu plaintext secret trong mã nguồn hoặc Knowledge Base"
-      ],
-      "content": "# ROAR Coffee P11 Social Media Orchestrator — SMP01\n\n## Revision Hash\nsha256:74e11ba25eec5d98\n\n## Mục tiêu\nBlueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.\n\n## Phạm vi tính năng\n- Đăng ký nguồn ROAR Social Media Cloud theo folderId cố định\n- Kiểm soát duplicate contentCode + revision (HTTP 409)\n- Chặn dry-run và render khi gói ở trạng thái HOLD (HTTP 409)\n- Bắt buộc GATE 01 revisionHash trước khi tạo SMP01 thực thi\n\n## Kiến trúc kỹ thuật\nTypeScript + Express + React + V3 Drive Registry + SOCIVI Orchestrator Contract (Dry-run only).\n\n## Tiêu chí nghiệm thu\n- Promote giữ nguyên GATE 01 pending\n- Không auto-complete khi thiếu evidenceUrl HTTPS\n- Chi phí iteration ghi NOT_AVAILABLE khi chưa có telemetry thật",
-      "approved": false,
-      "modelUsed": "seed-blueprint",
-      "createdBy": "owner@tim.demo",
-      "createdAt": "2026-12-26T09:39:32.708Z"
-    },
-    {
       "id": "pv-1",
       "projectId": "prj-roar",
       "versionTag": "SMP01",
@@ -9940,13 +9701,13 @@
       "projectId": "prj-roar",
       "title": "Vòng lặp MVP ROAR Coffee Loyalty",
       "status": "ready",
-      "currentRound": 2,
+      "currentRound": 1,
       "maxRounds": 4,
       "budgetCapUsd": 15,
       "spentUsd": 1.85,
       "stopReason": "",
       "simulated": true,
-      "updatedAt": "2026-12-26T09:39:32.771Z",
+      "updatedAt": "2026-12-25T04:30:00.000Z",
       "rounds": [
         {
           "round": 1,
@@ -9968,80 +9729,11 @@
           "costUsd": 1.85,
           "tokens": 68400,
           "at": "2026-12-25T04:30:00.000Z"
-        },
-        {
-          "round": 2,
-          "stageSummary": "PROMPT → MANUAL/DEV HANDOFF → PREVIEW → REVIEW → TEST",
-          "requirementsDiff": "Vòng 2: tạo gói SMP tiếp theo; chưa có telemetry chi phí thực từ worker.",
-          "missingFeatures": [
-            "Xác minh tải đồng thời trên Staging thật"
-          ],
-          "errorsFound": [
-            "Cần bằng chứng CI & Playwright E2E trên URL Preview thật"
-          ],
-          "securityNotes": [
-            "Chưa phát hiện plaintext secret",
-            "Chặn push trực tiếp lên Production"
-          ],
-          "perfNotes": [
-            "Chưa có đo lường performance thực (NOT_AVAILABLE)"
-          ],
-          "upgradePrompt": "SMP03: Hoàn thiện tiêu chí vòng 2, giữ nguyên tính năng đã nghiệm thu và đính kèm bằng chứng trước GATE 02.",
-          "costUsd": null,
-          "tokens": null,
-          "costStatus": "NOT_AVAILABLE",
-          "at": "2026-12-26T09:39:32.771Z"
         }
       ]
     }
   ],
   "durableWorkflows": [
-    {
-      "id": "wf-my489w4k-r8hv",
-      "projectId": "prj-my489w4k-a55l",
-      "title": "One Command Pipeline: ROAR Coffee P11 Social Media Orchestrator",
-      "pipeline": [
-        "Requirements & Blueprint",
-        "GATE 01 – Strategy Approval",
-        "SMP01 Prompt Generation",
-        "Dev Branch Coding Handoff",
-        "Vercel Preview & QA",
-        "GATE 02 – UX & Business",
-        "GATE 03 – Services & Cost",
-        "GATE 04 – Production Go Live"
-      ],
-      "currentStep": 1,
-      "status": "verified",
-      "v3State": "VERIFIED",
-      "revision": 1,
-      "revisionHash": "sha256:74e11ba25eec5d98",
-      "worker": "manual_handoff",
-      "inputHash": "sha256:74e11ba25eec5d98",
-      "evidenceUrl": "https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705",
-      "checkpointNote": "Đã xác minh bằng chứng HTTPS (https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705) bởi owner@tim.demo.",
-      "idempotencyKey": "wf-roar-p11-r1-74e11b",
-      "retryCount": 0,
-      "maxRetries": 3,
-      "timeoutSec": 300,
-      "logs": [
-        {
-          "at": "2026-12-26T09:39:32.708Z",
-          "message": "Tạo dự án ROAR-P11 từ Blueprint bp-seed-v3-roar-p11 (rev 1 · sha256:74e11ba25eec5d98)."
-        },
-        {
-          "at": "2026-12-26T09:39:32.708Z",
-          "message": "KHÔNG tự duyệt GATE 01 khi promote — chờ Owner phê duyệt chính thức."
-        },
-        {
-          "at": "2026-12-26T09:39:32.750Z",
-          "message": "Đã xác minh bằng chứng HTTPS (https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705) bởi owner@tim.demo."
-        }
-      ],
-      "simulated": false,
-      "createdBy": "owner@tim.demo",
-      "updatedAt": "2026-12-26T09:39:32.750Z",
-      "outputHash": "sha256:db768848a4d43d10"
-    },
     {
       "id": "wf-1",
       "projectId": "prj-roar",
@@ -10115,30 +9807,6 @@
     }
   ],
   "approvalGates": [
-    {
-      "id": "gate-my489w4k-ywmc",
-      "gateCode": "GATE_01",
-      "projectId": "prj-my489w4k-a55l",
-      "blueprintId": "bp-seed-v3-roar-p11",
-      "workflowId": "wf-my489w4k-r8hv",
-      "revision": 1,
-      "revisionHash": "sha256:74e11ba25eec5d98",
-      "title": "GATE 01 – Phê duyệt phạm vi ROAR-P11",
-      "scopeSummary": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
-      "ownerOnly": true,
-      "status": "approved",
-      "checklist": [
-        "Xác nhận mục tiêu, thị trường & tiêu chí nghiệm thu",
-        "Không trùng lặp repository/Drive folder hiện có",
-        "Chấp thuận tạo SMP01 cho revision này"
-      ],
-      "requestedBy": "owner@tim.demo",
-      "requestedAt": "2026-12-26T09:39:32.708Z",
-      "decidedBy": "owner@tim.demo",
-      "decidedAt": "2026-12-26T09:39:32.736Z",
-      "decisionNote": "Human Owner scope review",
-      "immutableApproved": true
-    },
     {
       "id": "gate-1",
       "gateCode": "GATE_01",
@@ -11507,9 +11175,200 @@
       "lastMessage": "Chưa cấu hình VERCEL_TOKEN phía máy chủ. Sau khi cấp quyền, hệ thống sẽ đồng bộ danh sách project, preview URL, domain và tên biến môi trường."
     }
   },
+  "driveRegistry": [
+    {
+      "id": "drv-central-19",
+      "code": "TIM-CENTRAL-19",
+      "name": "Kho trung tâm 19 dự án (Google Drive)",
+      "projectId": null,
+      "sourceKind": "drive",
+      "externalId": "1g3Np-NiUbbS11Zr8QZQ0lxmzPWpPXOJQ",
+      "url": "https://drive.google.com/drive/folders/1g3Np-NiUbbS11Zr8QZQ0lxmzPWpPXOJQ",
+      "logicalFolders": [
+        "01 Research & Blueprint",
+        "02 Master Data",
+        "03 Prompts",
+        "04 CIP",
+        "05 Media",
+        "06 Test Evidence",
+        "07 Release",
+        "08 Content Social"
+      ],
+      "syncState": "configuration_required",
+      "checksum": "sha256:080fe1a7d42aa0ee",
+      "notes": "Nguồn Drive vận hành thật của TIM. Chưa cấp OAuth Google Drive nên ở trạng thái mapped_manual; tuyệt đối không xóa/di chuyển file gốc.",
+      "createdBy": "TIM",
+      "updatedAt": "2026-12-26T10:14:53.434Z",
+      "lastSyncedAt": "2026-12-26T10:14:53.434Z"
+    },
+    {
+      "id": "drv-master-sheet",
+      "code": "TIM-MASTER-DATA",
+      "name": "Master Data trung tâm (Google Sheets)",
+      "projectId": null,
+      "sourceKind": "sheets",
+      "externalId": "16OSMB5g9k5eiNYB3cKeViDoq5U4O7KJg0xd9iaBZT9k",
+      "url": "https://docs.google.com/spreadsheets/d/16OSMB5g9k5eiNYB3cKeViDoq5U4O7KJg0xd9iaBZT9k/edit",
+      "logicalFolders": [
+        "02 Master Data"
+      ],
+      "syncState": "configuration_required",
+      "checksum": null,
+      "notes": "Bảng dữ liệu nguồn trung tâm của hệ sinh thái TIM. Chờ cấu hình OAuth read-only; không lưu secret/OTP/password vào Sheets.",
+      "createdBy": "TIM",
+      "updatedAt": "2026-12-26T00:00:00.000Z"
+    },
+    {
+      "id": "drv-roar-social",
+      "code": "ROAR-SOCIAL-CLOUD",
+      "name": "ROAR Social Media Cloud (P11)",
+      "projectId": null,
+      "sourceKind": "drive",
+      "externalId": "1wwnY_M3db0uS44jFvmmq-4tH140Emf1w",
+      "url": "https://drive.google.com/drive/folders/1wwnY_M3db0uS44jFvmmq-4tH140Emf1w",
+      "logicalFolders": [
+        "04 CIP",
+        "05 Media",
+        "08 Content Social"
+      ],
+      "syncState": "mapped_manual",
+      "checksum": null,
+      "notes": "Kho media pilot ROAR P11 (RWA001–200: 3 ảnh 01 1080×1350 + 02/03 1080×1080; RWM001–500: video chuẩn góc máy RWM012, voice Khang).",
+      "createdBy": "TIM",
+      "updatedAt": "2026-12-26T00:00:00.000Z"
+    }
+  ],
+  "sociviPackages": [
+    {
+      "id": "soc-roar-rwa001",
+      "projectCode": "ROAR",
+      "channelId": "fb-roar-pilot-p11",
+      "platform": "facebook",
+      "contentCode": "RWA001",
+      "revision": 1,
+      "captionVi": "Pilot ROAR P11 (mẫu tham chiếu đã đăng — KHÓA không đăng lại để test). Song ngữ VI/EN + 3 ảnh chuẩn CIP.",
+      "captionEn": "ROAR P11 pilot reference post (LOCKED — do not republish for testing). Bilingual caption + 3 CIP assets.",
+      "approvalStatus": "hold",
+      "qcPassed": true,
+      "cipCompliant": true,
+      "media": [
+        {
+          "order": 1,
+          "assetId": "roar-rwa001-01",
+          "role": "hero_1080x1350",
+          "checksum": "sha256:pending-drive-read",
+          "rightsNote": "Original ROAR asset"
+        },
+        {
+          "order": 2,
+          "assetId": "roar-rwa001-02",
+          "role": "square_1080x1080",
+          "checksum": "sha256:pending-drive-read",
+          "rightsNote": "Original ROAR asset"
+        },
+        {
+          "order": 3,
+          "assetId": "roar-rwa001-03",
+          "role": "square_1080x1080",
+          "checksum": "sha256:pending-drive-read",
+          "rightsNote": "Original ROAR asset"
+        }
+      ],
+      "plannedSlotIct": "HOLD · Không xếp lịch lại pilot RWA001",
+      "status": "HOLD",
+      "idempotencyKey": "socivi-ROAR-RWA001-r1",
+      "postId": null,
+      "permalink": null,
+      "sourceNote": "Tham chiếu pilot P11. Không đăng lại RWA001 để test.",
+      "createdBy": "TIM",
+      "updatedAt": "2026-12-26T00:00:00.000Z"
+    },
+    {
+      "id": "soc-roar-rwa002",
+      "projectCode": "ROAR",
+      "channelId": "fb-roar-pilot-p11",
+      "platform": "facebook",
+      "contentCode": "RWA002",
+      "revision": 1,
+      "captionVi": "Bài song ngữ kế tiếp sau pilot RWA001 (khung chuẩn dry-run, chờ Drive media checksum + duyệt cuối).",
+      "captionEn": "Next bilingual post after RWA001 pilot (dry-run package awaiting Drive media checksum & final approval).",
+      "approvalStatus": "pending",
+      "qcPassed": false,
+      "cipCompliant": true,
+      "media": [
+        {
+          "order": 1,
+          "assetId": "roar-rwa002-01",
+          "role": "hero_1080x1350",
+          "checksum": "sha256:pending-qc",
+          "rightsNote": "Pending Drive QC"
+        },
+        {
+          "order": 2,
+          "assetId": "roar-rwa002-02",
+          "role": "square_1080x1080",
+          "checksum": "sha256:pending-qc",
+          "rightsNote": "Pending Drive QC"
+        },
+        {
+          "order": 3,
+          "assetId": "roar-rwa002-03",
+          "role": "square_1080x1080",
+          "checksum": "sha256:pending-qc",
+          "rightsNote": "Pending Drive QC"
+        }
+      ],
+      "plannedSlotIct": "Chờ QC & duyệt (mỗi kênh 2–5 slot/ngày ICT)",
+      "status": "HOLD",
+      "idempotencyKey": "socivi-ROAR-RWA002-r1",
+      "postId": null,
+      "permalink": null,
+      "sourceNote": "Kênh đã có lịch sử phải tiếp mã bài kế tiếp (RWA002).",
+      "createdBy": "TIM",
+      "updatedAt": "2026-12-26T00:00:00.000Z"
+    },
+    {
+      "id": "soc-roar-rwm012",
+      "projectCode": "ROAR",
+      "channelId": "fb-roar-pilot-p11",
+      "platform": "facebook",
+      "contentCode": "RWM012",
+      "revision": 1,
+      "captionVi": "Mẫu video chuẩn góc máy RWM012 — sử dụng voice Khang được phép dùng, nhạc nền gốc nhẹ (chờ file MP4 thật trên Drive).",
+      "approvalStatus": "hold",
+      "qcPassed": false,
+      "cipCompliant": true,
+      "media": [
+        {
+          "order": 1,
+          "assetId": "roar-rwm012-mp4",
+          "role": "video_mp4",
+          "checksum": "sha256:pending-video-download",
+          "rightsNote": "Voice Khang + original light BGM"
+        },
+        {
+          "order": 2,
+          "assetId": "roar-rwm012-thumb",
+          "role": "thumbnail",
+          "checksum": "sha256:pending-drive-read",
+          "rightsNote": "Thumbnail only — NOT counted as video"
+        }
+      ],
+      "plannedSlotIct": "HOLD · Chờ xác minh MP4 thật & QC",
+      "status": "HOLD",
+      "idempotencyKey": "socivi-ROAR-RWM012-r1",
+      "postId": null,
+      "permalink": null,
+      "sourceNote": "Chuẩn góc máy RWM012. Không coi prompt hoặc thumbnail là video hoàn chỉnh.",
+      "createdBy": "TIM",
+      "updatedAt": "2026-12-26T00:00:00.000Z"
+    }
+  ],
+  "automatedFixRuns": [],
+  "factoryExecutionLogs": [],
   "meta": {
     "initializedAt": "2026-12-25T04:30:00.000Z",
     "mode": "experience_demo",
-    "schemaVersion": "3.0.0"
+    "schemaVersion": "3.1.0"
   }
 }

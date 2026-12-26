@@ -645,6 +645,12 @@ export interface FactoryBlueprint {
   modelUsed: string;
   createdBy: string;
   createdAt: string;
+  // SMP05 14-point dossier extensions
+  modulesCatalog?: string[];
+  masterDataSpec?: string[];
+  databaseSchemaPlan?: string[];
+  securityAnalysis?: string[];
+  simulationFlag?: boolean;
 }
 
 export interface FactoryAgent {
@@ -720,6 +726,8 @@ export interface GeneratedPromptVersion {
   preservationConstraints: string[];
   content: string;
   approved: boolean;
+  approvedBy?: string;
+  approvedAt?: string;
   modelUsed: string;
   createdBy: string;
   createdAt: string;
@@ -846,6 +854,17 @@ export interface ApprovalGateItem {
   decidedBy?: string;
   decidedAt?: string;
   decisionNote?: string;
+  decisionHistory?: ApprovalGateDecisionRecord[];
+}
+
+export interface ApprovalGateDecisionRecord {
+  decision: GateDecisionStatus;
+  decidedBy: string;
+  role: RoleId;
+  decidedAt: string;
+  revisionHash?: string;
+  note: string;
+  evidenceUrl?: string | null;
 }
 
 export type DriveSourceKind = 'drive' | 'sheets' | 'onedrive' | 'local' | 'library';
@@ -861,6 +880,7 @@ export interface DriveRegistryEntry {
   logicalFolders: string[];
   syncState: 'mapped_manual' | 'configuration_required' | 'verified';
   checksum?: string | null;
+  lastSyncedAt?: string | null;
   notes: string;
   createdBy: string;
   updatedAt: string;
@@ -983,11 +1003,70 @@ export interface HubStore {
   portfolioAudits: PortfolioAuditReport[];
   batchPlans: BatchDevelopmentPlan[];
   discoverySync: DiscoverySyncSummary;
+  // SMP05 Persistent Operations (no longer in-memory only)
+  driveRegistry: DriveRegistryEntry[];
+  sociviPackages: SociviPackage[];
+  automatedFixRuns: AutomatedFixRun[];
+  factoryExecutionLogs: FactoryExecutionLog[];
   meta: {
     initializedAt: string;
     mode: 'experience_demo';
     schemaVersion: string;
   };
+}
+
+export type FixErrorCategory =
+  | 'TS_ERROR'
+  | 'MISSING_DEPENDENCY'
+  | 'PEER_DEP_CONFLICT'
+  | 'ESLINT_ERROR'
+  | 'ENV_MISSING'
+  | 'BUILD_TIMEOUT'
+  | 'SECURITY_ALERT'
+  | 'UNKNOWN';
+
+export type HonestExecutionStatus =
+  | 'SIMULATED'
+  | 'CONFIGURED'
+  | 'CONNECTED'
+  | 'EXECUTED'
+  | 'VERIFIED'
+  | 'FAILED'
+  | 'MANUAL_HANDOFF';
+
+export interface AutomatedFixRun {
+  id: string;
+  projectId: string | null;
+  branch: string;
+  sourceLabel: string;
+  logExcerpt: string;
+  category: FixErrorCategory;
+  severity: RiskLevel;
+  matchedSignals: string[];
+  remediationPlan: string[];
+  suggestedCommand: string | null;
+  status: HonestExecutionStatus;
+  evidenceUrl: string | null;
+  costUsd: number | null;
+  tokens: number | null;
+  costStatus: CostTelemetryStatus;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface FactoryExecutionLog {
+  id: string;
+  workflowId: string | null;
+  projectId: string | null;
+  actor: string;
+  role: string;
+  worker: string;
+  model: string | null;
+  action: string;
+  status: HonestExecutionStatus;
+  detail: string;
+  evidenceUrl: string | null;
+  at: string;
 }
 
 export type ModuleId =

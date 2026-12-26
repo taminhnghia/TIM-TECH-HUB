@@ -65,6 +65,7 @@ import type {
   ApprovalGateItem,
   ApprovalRequest,
   AuditLogEntry,
+  AutomatedFixRun,
   BatchConfigJob,
   BatchDevelopmentPlan,
   DeploymentRecord,
@@ -73,8 +74,11 @@ import type {
   DurableWorkflow,
   EnvVarEntry,
   FactoryBlueprint,
+  FactoryExecutionLog,
+  FixErrorCategory,
   GateDecisionStatus,
   GeneratedPromptVersion,
+  HonestExecutionStatus,
   HubStore,
   HumanCheckpoint,
   KnowledgeEntry,
@@ -88,6 +92,7 @@ import type {
   PromptDoc,
   ReleaseRecord,
   RepositoryRecord,
+  RiskLevel,
   RoleId,
   ServiceAccountProfile,
   ServiceDiscoveryResult,
@@ -100,7 +105,7 @@ import type {
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
-const SCHEMA_VERSION = '3.0.0';
+const SCHEMA_VERSION = '3.1.0';
 const storageAdapter = createStorageAdapter();
 
 function computeRevisionHash(payload: unknown): string {
@@ -165,6 +170,206 @@ function isSafeHttpsUrl(raw: string): boolean {
     return false;
   }
 }
+
+/**
+ * SMP05 SSRF guard: allows only public HTTPS targets without embedded credentials
+ * and blocks loopback, link-local metadata, RFC1918 private ranges, and internal hosts.
+ */
+function validatePublicHttpsTarget(raw: string): { ok: true; url: URL } | { ok: false; reason: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return { ok: false, reason: 'URL không hợp lệ.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, reason: 'Chỉ chấp nhận giao thức HTTPS.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, reason: 'Không cho phép nhúng thông tin xác thực trong URL.' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host === '[::1]' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal'
+  ) {
+    return { ok: false, reason: 'Bị chặn bởi SSRF Guard: host nội bộ hoặc metadata endpoint.' };
+  }
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
+    if (
+      a === 127 ||
+      a === 10 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return { ok: false, reason: 'Bị chặn bởi SSRF Guard: địa chỉ IP riêng tư/loopback/metadata.' };
+    }
+  }
+  return { ok: true, url: parsed };
+}
+
+function appendExecutionLog(
+  targetStore: HubStore,
+  entry: Omit<FactoryExecutionLog, 'id' | 'at'>
+): FactoryExecutionLog {
+  const item: FactoryExecutionLog = {
+    ...entry,
+    id: makeId('xlog'),
+    at: new Date().toISOString(),
+  };
+  if (!Array.isArray(targetStore.factoryExecutionLogs)) {
+    targetStore.factoryExecutionLogs = [];
+  }
+  targetStore.factoryExecutionLogs.unshift(item);
+  if (targetStore.factoryExecutionLogs.length > 500) {
+    targetStore.factoryExecutionLogs.length = 500;
+  }
+  return item;
+}
+
+function classifyBuildLog(rawLog: string): {
+  category: FixErrorCategory;
+  severity: RiskLevel;
+  matchedSignals: string[];
+  remediationPlan: string[];
+  suggestedCommand: string | null;
+} {
+  const lower = rawLog.toLowerCase();
+  const rules: Array<{
+    category: FixErrorCategory;
+    severity: RiskLevel;
+    patterns: Array<{ label: string; regex: RegExp }>;
+    plan: string[];
+    command: string | null;
+  }> = [
+    {
+      category: 'PEER_DEP_CONFLICT',
+      severity: 'high',
+      patterns: [
+        { label: 'ERESOLVE', regex: /eresolve/i },
+        { label: 'peer dependency conflict', regex: /peer\s+(dep|dependency)|unable to resolve dependency tree/i },
+      ],
+      plan: [
+        'Không dùng --force hoặc --legacy-peer-deps để che giấu lỗi.',
+        'So sánh phiên bản React / Vite / plugin xung đột trong package.json.',
+        'Cập nhật về phiên bản stable tương thích rồi tái tạo package-lock.json.',
+      ],
+      command: 'npm explain <conflicting-package> && npm install --package-lock-only',
+    },
+    {
+      category: 'MISSING_DEPENDENCY',
+      severity: 'high',
+      patterns: [
+        { label: 'Cannot find module', regex: /cannot find module|module not found/i },
+        { label: 'command not found', regex: /vite:\s*not found|tsc:\s*not found|tsx:\s*not found/i },
+      ],
+      plan: [
+        'Kiểm tra package thiếu trong dependencies/devDependencies của package.json.',
+        'Kiểm tra đường dẫn import (phân biệt chữ hoa/thường trên Linux CI).',
+        'Cài lại sạch bằng npm ci trước khi build lại.',
+      ],
+      command: 'npm ci && npm run build',
+    },
+    {
+      category: 'TS_ERROR',
+      severity: 'medium',
+      patterns: [
+        { label: 'TypeScript error TSxxxx', regex: /\berror\s+ts\d{4}:/i },
+        { label: 'Type incompatibility', regex: /is not assignable to type|property .* does not exist on type/i },
+      ],
+      plan: [
+        'Mở đúng file/dòng báo mã lỗi TSxxxx.',
+        'Đồng bộ interface/type dùng chung giữa server và client (không dùng any bừa bãi).',
+        'Chạy lại kiểm tra kiểu dữ liệu tsc --noEmit.',
+      ],
+      command: 'npx tsc --noEmit',
+    },
+    {
+      category: 'SECURITY_ALERT',
+      severity: 'critical',
+      patterns: [
+        { label: 'secret/token leak', regex: /secret|api[_-]?key.*detected|sk-[a-z0-9]{10,}|ghp_[a-z0-9]{10,}/i },
+        { label: 'SSRF / XSS / SQLi warning', regex: /ssrf|xss|sql injection|vulnerable/i },
+      ],
+      plan: [
+        'Dừng triển khai ngay nếu phát hiện rò rỉ khóa bí mật.',
+        'Thu hồi và xoay vòng key bị lộ trên nhà cung cấp dịch vụ.',
+        'Chuyển bí mật sang biến môi trường phía server và kiểm tra lại lịch sử commit.',
+      ],
+      command: 'npm audit --omit=dev',
+    },
+    {
+      category: 'ENV_MISSING',
+      severity: 'high',
+      patterns: [
+        { label: 'missing env variable', regex: /missing.*(env|supabase_url|api_key|database_url)|env.*not set|undefined.*process\.env/i },
+      ],
+      plan: [
+        'Đối chiếu tên biến (KHÔNG ghi giá trị) trong tab Env Checklist.',
+        'Bổ sung đúng phạm vi Development / Preview / Production trên Vercel.',
+        'Kiểm tra fail-closed trong môi trường Production trước khi redeploy.',
+      ],
+      command: 'GET /api/smp05/env-checklist',
+    },
+    {
+      category: 'ESLINT_ERROR',
+      severity: 'low',
+      patterns: [
+        { label: 'eslint error', regex: /eslint|no-unused-vars|parsing error/i },
+      ],
+      plan: [
+        'Rà soát biến/import không sử dụng và lỗi cú pháp được nêu trong log.',
+        'Chạy lint sau khi sửa trong branch riêng, không đẩy thẳng lên main.',
+      ],
+      command: 'npm run lint',
+    },
+    {
+      category: 'BUILD_TIMEOUT',
+      severity: 'medium',
+      patterns: [
+        { label: 'timeout/oom', regex: /timed out|timeout|out of memory|heap out of memory/i },
+      ],
+      plan: [
+        'Kiểm tra vòng lặp tải dữ liệu/plugin nặng khi Vite build.',
+        'Tách bundle lớn hoặc tăng bộ nhớ build nếu cần trong CI.',
+      ],
+      command: 'NODE_OPTIONS=--max-old-space-size=4096 npm run build',
+    },
+  ];
+
+  for (const rule of rules) {
+    const matched = rule.patterns.filter((p) => p.regex.test(lower)).map((p) => p.label);
+    if (matched.length > 0) {
+      return {
+        category: rule.category,
+        severity: rule.severity,
+        matchedSignals: matched,
+        remediationPlan: rule.plan,
+        suggestedCommand: rule.command,
+      };
+    }
+  }
+  return {
+    category: 'UNKNOWN',
+    severity: 'medium',
+    matchedSignals: ['Không khớp mẫu lỗi chuẩn'],
+    remediationPlan: [
+      'Gửi log đầy đủ (đã lọc bỏ secret) vào AI Review thủ công hoặc kiểm tra trên GitHub Actions.',
+      'Ghi lại branch, commit SHA và mã lỗi để truy vết.',
+    ],
+    suggestedCommand: 'npm run lint && npm test && npm run build',
+  };
+}
+
 
 function buildRuntimeMetadata() {
   const storage = storageAdapter.getRuntimeInfo();
@@ -248,6 +453,14 @@ function normalizeLoadedStore(parsed: Partial<HubStore>): HubStore {
     portfolioAudits: Array.isArray(parsed.portfolioAudits) ? parsed.portfolioAudits : [],
     batchPlans: Array.isArray(parsed.batchPlans) ? parsed.batchPlans : [],
     discoverySync: parsed.discoverySync || structuredClone(INITIAL_DISCOVERY_SYNC),
+    driveRegistry: Array.isArray(parsed.driveRegistry)
+      ? parsed.driveRegistry
+      : structuredClone(V3_INITIAL_DRIVE_REGISTRY),
+    sociviPackages: Array.isArray(parsed.sociviPackages)
+      ? parsed.sociviPackages
+      : structuredClone(V3_INITIAL_SOCIVI_PACKAGES),
+    automatedFixRuns: Array.isArray(parsed.automatedFixRuns) ? parsed.automatedFixRuns : [],
+    factoryExecutionLogs: Array.isArray(parsed.factoryExecutionLogs) ? parsed.factoryExecutionLogs : [],
   };
   ensureMasterPortfolio(merged, buildDefaultReadiness);
   merged.meta = {
@@ -3442,6 +3655,20 @@ export function createApp() {
     if (decision === 'approved') {
       gate.immutableApproved = true;
     }
+    if (!Array.isArray(gate.decisionHistory)) {
+      gate.decisionHistory = [];
+    }
+    gate.decisionHistory.unshift({
+      decision,
+      decidedBy: actor,
+      role,
+      decidedAt: gate.decidedAt,
+      revisionHash: gate.revisionHash,
+      note,
+      evidenceUrl: typeof req.body?.evidenceUrl === 'string' && isSafeHttpsUrl(req.body.evidenceUrl)
+        ? req.body.evidenceUrl.trim()
+        : null,
+    });
 
     // Sync linked release if GATE 04 approved
     if (gate.gateCode === 'GATE_04' && gate.projectId && decision === 'approved') {
@@ -3451,6 +3678,19 @@ export function createApp() {
         rel.updatedAt = gate.decidedAt;
       }
     }
+
+    appendExecutionLog(store, {
+      workflowId: gate.workflowId || null,
+      projectId: gate.projectId || null,
+      actor,
+      role,
+      worker: 'human_approval_gate',
+      model: null,
+      action: `gate.${gate.gateCode.toLowerCase()}.${decision}`,
+      status: decision === 'approved' ? 'VERIFIED' : 'MANUAL_HANDOFF',
+      detail: `${gate.gateCode} rev ${gate.revision || 1}: ${decision}${note ? ` — ${note}` : ''}`,
+      evidenceUrl: gate.decisionHistory[0]?.evidenceUrl || null,
+    });
 
     appendAudit(store, {
       actor,
@@ -4316,18 +4556,19 @@ export function createApp() {
     res.json(sanitizeStoreForClient(store));
   });
 
-  // ==================== V3.0 CUSTOMER ZERO APIS ====================
-  // In-memory registry seeded with real TIM Google Drive, Sheets & ROAR P11 pilot sources (persisted via audit & safe mutations)
-  let driveRegistry: DriveRegistryEntry[] = structuredClone(V3_INITIAL_DRIVE_REGISTRY);
-  let sociviPackages: SociviPackage[] = structuredClone(V3_INITIAL_SOCIVI_PACKAGES);
+  // ==================== V3.0 / SMP05 PERSISTENT CUSTOMER ZERO & FACTORY APIS ====================
+  // Stored persistently inside HubStore (JSON atomic + optimistic lock / Supabase PostgreSQL)
 
   app.get('/api/v3/customer-zero/summary', (_req: Request, res: Response) => {
     const workflows = store.durableWorkflows;
     const activeProjects = store.projects.filter((p) => !p.isDeleted);
     const pendingGates = store.approvalGates.filter((g) => g.status === 'pending');
+    const storageInfo = storageAdapter.getRuntimeInfo();
     res.json({
       schemaVersion: SCHEMA_VERSION,
       mode: getAppMode(),
+      persistenceMode: storageInfo.persistenceMode,
+      isEphemeral: storageInfo.isEphemeral,
       buckets: {
         running: workflows.filter((w) => w.status === 'running' || w.status === 'queued').length,
         needsApproval: pendingGates.length + workflows.filter((w) => w.v3State === 'NEEDS_APPROVAL' || w.status === 'checkpoint').length,
@@ -4337,10 +4578,12 @@ export function createApp() {
       },
       counts: {
         activeProjects: activeProjects.length,
-        driveMappings: driveRegistry.length,
-        sociviPackages: sociviPackages.length,
-        sociviHold: sociviPackages.filter((p) => p.status === 'HOLD').length,
-        sociviDryRunReady: sociviPackages.filter((p) => p.status === 'DRY_RUN_READY' || p.status === 'EXPORTED').length,
+        driveMappings: store.driveRegistry.length,
+        sociviPackages: store.sociviPackages.length,
+        sociviHold: store.sociviPackages.filter((p) => p.status === 'HOLD').length,
+        sociviDryRunReady: store.sociviPackages.filter((p) => p.status === 'DRY_RUN_READY' || p.status === 'EXPORTED').length,
+        fixRuns: store.automatedFixRuns.length,
+        executionLogs: store.factoryExecutionLogs.length,
       },
       // Honest metrics: never fabricate lead time, cost savings, or QC ratios
       metrics: {
@@ -4355,16 +4598,19 @@ export function createApp() {
   });
 
   app.get('/api/v3/drive-registry', (_req: Request, res: Response) => {
+    const storageInfo = storageAdapter.getRuntimeInfo();
     res.json({
       schemaVersion: SCHEMA_VERSION,
+      persistenceMode: storageInfo.persistenceMode,
+      storeVersion: storageInfo.currentVersion,
       logicalFolders: V3_LOGICAL_DRIVE_FOLDERS,
-      entries: driveRegistry,
+      entries: store.driveRegistry,
       oauthConnected: false,
-      note: 'Chưa kết nối Google Drive OAuth — chỉ quản lý ánh xạ ID thật và mở link ngoài, không tự tạo/xóa/di chuyển file gốc.',
+      note: 'Đã lưu bền vững trong store (không dùng biến RAM). Chưa kết nối Google Drive OAuth — chỉ quản lý ánh xạ ID thật và mở link ngoài, không tự tạo/xóa/di chuyển file gốc.',
     });
   });
 
-  app.post('/api/v3/drive-registry/map', (req: Request, res: Response) => {
+  app.post('/api/v3/drive-registry/map', async (req: Request, res: Response) => {
     const { actor, role } = getActor(req);
     if (!canMutate(store, role)) {
       res.status(403).json({ error: `Vai trò "${role}" không có quyền ánh xạ kho Drive.` });
@@ -4374,18 +4620,21 @@ export function createApp() {
     const externalId = String(req.body?.externalId || '').trim();
     const url = String(req.body?.url || '').trim();
     const sourceKind = (req.body?.sourceKind || 'drive') as DriveRegistryEntry['sourceKind'];
-    if (!name || !externalId || !isSafeHttpsUrl(url)) {
-      res.status(400).json({ error: 'Cần tên kho, externalId và URL HTTPS hợp lệ.' });
+    const urlCheck = validatePublicHttpsTarget(url);
+    if (!name || !externalId || !urlCheck.ok) {
+      res.status(400).json({ error: urlCheck.ok ? 'Cần tên kho và externalId.' : urlCheck.reason });
       return;
     }
     // Duplicate ID detection BEFORE mapping (no duplicate Drive folder creation)
-    if (driveRegistry.some((d) => d.externalId.toLowerCase() === externalId.toLowerCase())) {
+    if (store.driveRegistry.some((d) => d.externalId.toLowerCase() === externalId.toLowerCase())) {
       res.status(409).json({
         error: `External ID "${externalId}" đã được ánh xạ trước đó. Không tạo trùng thư mục.`,
         code: 'DUPLICATE_DRIVE_MAPPING',
       });
       return;
     }
+    const previousSnapshot = structuredClone(store);
+    const now = new Date().toISOString();
     const entry: DriveRegistryEntry = {
       id: makeId('drv'),
       code: String(req.body?.code || `DRV-${Date.now().toString(36).toUpperCase()}`).trim().toUpperCase(),
@@ -4393,17 +4642,18 @@ export function createApp() {
       projectId: req.body?.projectId || null,
       sourceKind,
       externalId,
-      url,
+      url: urlCheck.url.toString(),
       logicalFolders: Array.isArray(req.body?.logicalFolders) && req.body.logicalFolders.length
         ? req.body.logicalFolders.map(String)
         : [...V3_LOGICAL_DRIVE_FOLDERS],
       syncState: 'mapped_manual',
-      checksum: null,
+      checksum: req.body?.checksum ? String(req.body.checksum).trim() : null,
+      lastSyncedAt: null,
       notes: String(req.body?.notes || 'Ánh xạ thủ công — chờ OAuth Drive read-only.'),
       createdBy: actor,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     };
-    driveRegistry.unshift(entry);
+    store.driveRegistry.unshift(entry);
     appendAudit(store, {
       actor,
       role,
@@ -4411,25 +4661,69 @@ export function createApp() {
       resourceType: 'service',
       resourceId: entry.id,
       resourceName: entry.name,
-      detail: `Ánh xạ ${entry.sourceKind} ID ${entry.externalId} (không tạo/xóa file gốc).`,
+      detail: `Ánh xạ bền vững ${entry.sourceKind} ID ${entry.externalId} (không tạo/xóa file gốc).`,
       severity: 'info',
     });
-    saveStore(store);
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
     res.status(201).json(entry);
   });
 
+  app.patch('/api/v3/drive-registry/:id', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền cập nhật ánh xạ Drive.` });
+      return;
+    }
+    const entry = store.driveRegistry.find((d) => d.id === req.params.id);
+    if (!entry) {
+      res.status(404).json({ error: 'Không tìm thấy bản ghi Drive Registry.' });
+      return;
+    }
+    const previousSnapshot = structuredClone(store);
+    const now = new Date().toISOString();
+    if (typeof req.body?.checksum === 'string') {
+      entry.checksum = req.body.checksum.trim() || null;
+    } else {
+      entry.checksum = computeRevisionHash({ id: entry.externalId, url: entry.url, at: now });
+    }
+    if (typeof req.body?.notes === 'string' && req.body.notes.trim()) {
+      entry.notes = req.body.notes.trim();
+    }
+    entry.lastSyncedAt = now;
+    entry.updatedAt = now;
+    // Never mark 'verified' without live Drive OAuth readback
+    entry.syncState = 'configuration_required';
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'smp05.drive_metadata_synced',
+      resourceType: 'service',
+      resourceId: entry.id,
+      resourceName: entry.name,
+      detail: `Cập nhật metadata/checksum cục bộ ${entry.checksum} (chưa kết nối Google Drive OAuth).`,
+      severity: 'info',
+    });
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
+    res.json(entry);
+  });
+
   app.get('/api/v3/socivi', (_req: Request, res: Response) => {
+    const storageInfo = storageAdapter.getRuntimeInfo();
     res.json({
       schemaVersion: SCHEMA_VERSION,
+      persistenceMode: storageInfo.persistenceMode,
+      storeVersion: storageInfo.currentVersion,
       orchestratorOnly: true,
       sociviConnected: false,
       quotaPolicy: V3_SOCIVI_QUOTA_POLICY,
-      packages: sociviPackages,
-      note: 'TIM TECH HUB chỉ đóng vai trò Orchestrator — SOCIVI xử lý lịch/publish thật. Chưa kết nối API SOCIVI nên chỉ hỗ trợ gói export & dry-run.',
+      packages: store.sociviPackages,
+      note: 'Đã lưu bền vững trong store. TIM TECH HUB chỉ đóng vai trò Orchestrator — SOCIVI xử lý lịch/publish thật. Chưa kết nối API SOCIVI nên giữ chế độ Export/Dry-run (MANUAL_HANDOFF).',
     });
   });
 
-  app.post('/api/v3/socivi/packages', (req: Request, res: Response) => {
+  app.post('/api/v3/socivi/packages', async (req: Request, res: Response) => {
     const { actor, role } = getActor(req);
     if (!canMutate(store, role)) {
       res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo gói SOCIVI.` });
@@ -4450,7 +4744,7 @@ export function createApp() {
     }
     // Block duplicate contentCode + revision on same channel/platform
     if (
-      sociviPackages.some(
+      store.sociviPackages.some(
         (p) =>
           p.projectCode === projectCode &&
           p.platform === platform &&
@@ -4464,6 +4758,7 @@ export function createApp() {
       });
       return;
     }
+    const previousSnapshot = structuredClone(store);
     const pkg: SociviPackage = {
       id: makeId('soc'),
       projectCode,
@@ -4486,12 +4781,90 @@ export function createApp() {
       createdBy: actor,
       updatedAt: new Date().toISOString(),
     };
-    sociviPackages.unshift(pkg);
+    store.sociviPackages.unshift(pkg);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'smp05.socivi_package_created',
+      resourceType: 'service',
+      resourceId: pkg.id,
+      resourceName: `${pkg.projectCode}/${pkg.contentCode} rev ${pkg.revision}`,
+      detail: `Tạo gói SOCIVI bền vững (mặc định HOLD an toàn) trên ${pkg.platform}.`,
+      severity: 'info',
+    });
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
     res.status(201).json(pkg);
   });
 
+  app.patch('/api/v3/socivi/packages/:id', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền cập nhật gói SOCIVI.` });
+      return;
+    }
+    const pkg = store.sociviPackages.find((p) => p.id === req.params.id);
+    if (!pkg) {
+      res.status(404).json({ error: 'Không tìm thấy gói SOCIVI.' });
+      return;
+    }
+    if (role === 'ai_agent') {
+      res.status(403).json({ error: 'AI Agent không được tự gỡ HOLD hoặc đánh dấu PUBLISHED gói SOCIVI.' });
+      return;
+    }
+    const previousSnapshot = structuredClone(store);
+    const action = String(req.body?.action || '').trim();
+    if (action === 'hold') {
+      pkg.approvalStatus = 'hold';
+      pkg.status = 'HOLD';
+      pkg.sourceNote = String(req.body?.note || 'Chuyển về trạng thái HOLD chờ kiểm duyệt.');
+    } else if (action === 'approve_dry_run') {
+      if (role !== 'owner' && role !== 'administrator') {
+        res.status(403).json({ error: 'Chỉ Owner/Administrator mới được duyệt gỡ HOLD.' });
+        return;
+      }
+      pkg.approvalStatus = 'approved';
+      pkg.qcPassed = true;
+      pkg.cipCompliant = true;
+      pkg.status = 'DRY_RUN_READY';
+      pkg.sourceNote = String(req.body?.note || 'Đã duyệt thủ công — sẵn sàng xuất gói Dry-Run (MANUAL_HANDOFF).');
+    } else if (action === 'record_published') {
+      const postId = String(req.body?.postId || '').trim();
+      const permalink = String(req.body?.permalink || '').trim();
+      const check = validatePublicHttpsTarget(permalink);
+      if (!postId || !check.ok) {
+        res.status(400).json({
+          error: 'Để đánh dấu PUBLISHED_VERIFIED bắt buộc phải cung cấp postId thật và permalink HTTPS công khai.',
+          code: 'PUBLISH_EVIDENCE_REQUIRED',
+        });
+        return;
+      }
+      pkg.postId = postId;
+      pkg.permalink = check.url.toString();
+      pkg.status = 'PUBLISHED_VERIFIED';
+      pkg.sourceNote = String(req.body?.note || `Đã ghi nhận bằng chứng đăng thật (Post ID: ${postId}).`);
+    } else {
+      res.status(400).json({ error: 'Hành động không hợp lệ (hold | approve_dry_run | record_published).' });
+      return;
+    }
+    pkg.updatedAt = new Date().toISOString();
+    appendAudit(store, {
+      actor,
+      role,
+      action: `smp05.socivi_${action}`,
+      resourceType: 'service',
+      resourceId: pkg.id,
+      resourceName: `${pkg.projectCode}/${pkg.contentCode} rev ${pkg.revision}`,
+      detail: pkg.sourceNote,
+      severity: action === 'record_published' ? 'warning' : 'info',
+    });
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
+    res.json(pkg);
+  });
+
   app.post('/api/v3/socivi/packages/:id/dry-run', (req: Request, res: Response) => {
-    const pkg = sociviPackages.find((p) => p.id === req.params.id);
+    const pkg = store.sociviPackages.find((p) => p.id === req.params.id);
     if (!pkg) {
       res.status(404).json({ error: 'Không tìm thấy gói SOCIVI.' });
       return;
@@ -4513,6 +4886,7 @@ export function createApp() {
     res.json({
       dryRun: true,
       published: false,
+      handoffMode: 'MANUAL_HANDOFF',
       note: 'Chỉ xuất gói hợp đồng JSON cho SOCIVI — KHÔNG đánh dấu PUBLISHED khi chưa có Post ID, permalink và readback thật.',
       contract: {
         idempotencyKey: pkg.idempotencyKey,
@@ -4525,6 +4899,239 @@ export function createApp() {
         orderedMedia: pkg.media.map((m) => ({ order: m.order, assetId: m.assetId, role: m.role, checksum: m.checksum })),
         plannedSlotIct: pkg.plannedSlotIct,
       },
+    });
+  });
+
+  // ==================== SMP05 AUTONOMOUS FACTORY APIS ====================
+
+  app.get('/api/factory/fix-runs', (_req: Request, res: Response) => {
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      runs: store.automatedFixRuns,
+    });
+  });
+
+  app.post('/api/factory/fix-runs', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền chạy Automated Fix Engine.` });
+      return;
+    }
+    const rawLog = String(req.body?.logText || '').trim();
+    if (rawLog.length < 5) {
+      res.status(400).json({ error: 'Vui lòng dán nội dung build/CI log tối thiểu 5 ký tự.' });
+      return;
+    }
+    if (containsPlaintextSecret(rawLog)) {
+      res.status(400).json({ error: 'Bị chặn: Phát hiện chuỗi giống API key/token bí mật trong log. Hãy lọc bỏ secret trước khi lưu.' });
+      return;
+    }
+    const projectId = req.body?.projectId ? String(req.body.projectId) : null;
+    const branch = String(req.body?.branch || 'smp05/auto-fix').trim().slice(0, 80);
+    const sourceLabel = String(req.body?.sourceLabel || 'manual-ci-log').trim().slice(0, 80);
+    const evidenceRaw = typeof req.body?.evidenceUrl === 'string' ? req.body.evidenceUrl.trim() : '';
+    let evidenceUrl: string | null = null;
+    if (evidenceRaw) {
+      const check = validatePublicHttpsTarget(evidenceRaw);
+      if (!check.ok) {
+        res.status(400).json({ error: `evidenceUrl không hợp lệ: ${check.reason}` });
+        return;
+      }
+      evidenceUrl = check.url.toString();
+    }
+
+    const analysis = classifyBuildLog(rawLog);
+    const previousSnapshot = structuredClone(store);
+    const run: AutomatedFixRun = {
+      id: makeId('fix'),
+      projectId,
+      branch,
+      sourceLabel,
+      logExcerpt: rawLog.slice(0, 2000),
+      category: analysis.category,
+      severity: analysis.severity,
+      matchedSignals: analysis.matchedSignals,
+      remediationPlan: analysis.remediationPlan,
+      suggestedCommand: analysis.suggestedCommand,
+      status: 'MANUAL_HANDOFF' as HonestExecutionStatus,
+      evidenceUrl,
+      costUsd: null,
+      tokens: null,
+      costStatus: 'NOT_AVAILABLE',
+      createdBy: actor,
+      createdAt: new Date().toISOString(),
+    };
+    store.automatedFixRuns.unshift(run);
+    appendExecutionLog(store, {
+      workflowId: null,
+      projectId,
+      actor,
+      role,
+      worker: 'automated_fix_classifier',
+      model: 'deterministic-rules-v1',
+      action: 'fix.log_analyzed',
+      status: 'MANUAL_HANDOFF',
+      detail: `Phân loại lỗi ${run.category} (${run.severity}) trên branch ${run.branch} — chờ lập trình viên/CI áp dụng bản vá.`,
+      evidenceUrl,
+    });
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'smp05.fix_run_created',
+      resourceType: 'factory',
+      resourceId: run.id,
+      resourceName: `${run.category} · ${run.branch}`,
+      detail: `Phân tích log lỗi (${run.matchedSignals.join(', ')}) — KHÔNG tự ghi đè code.`,
+      severity: run.severity === 'critical' ? 'critical' : 'info',
+    });
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
+    res.status(201).json(run);
+  });
+
+  app.get('/api/factory/execution-logs', (_req: Request, res: Response) => {
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      logs: store.factoryExecutionLogs,
+    });
+  });
+
+  app.post('/api/factory/prompts/:id/approve', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (role === 'ai_agent') {
+      res.status(403).json({ error: 'AI Agent tuyệt đối không được tự phê duyệt phiên bản prompt.' });
+      return;
+    }
+    if (!canApproveOwnerGate(getVerifiedActor(req))) {
+      res.status(403).json({ error: 'Chỉ Chủ sở hữu (Owner) mới được phê duyệt chính thức phiên bản prompt.' });
+      return;
+    }
+    const pv = store.promptVersions.find((p) => p.id === req.params.id);
+    if (!pv) {
+      res.status(404).json({ error: 'Không tìm thấy phiên bản prompt.' });
+      return;
+    }
+    const previousSnapshot = structuredClone(store);
+    const now = new Date().toISOString();
+    pv.approved = true;
+    pv.approvedBy = actor;
+    pv.approvedAt = now;
+    appendExecutionLog(store, {
+      workflowId: null,
+      projectId: pv.projectId,
+      actor,
+      role,
+      worker: 'human_prompt_review',
+      model: pv.modelUsed,
+      action: 'prompt.approved',
+      status: 'VERIFIED',
+      detail: `Owner phê duyệt phiên bản ${pv.versionTag}: ${pv.title}`,
+      evidenceUrl: null,
+    });
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'smp05.prompt_approved',
+      resourceType: 'factory',
+      resourceId: pv.id,
+      resourceName: `${pv.versionTag} · ${pv.title}`,
+      detail: 'Phê duyệt prompt bởi Owner (không phải AI tự duyệt).',
+      severity: 'info',
+    });
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
+    res.json(pv);
+  });
+
+  app.post('/api/smp05/deployments/probe', async (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền thực hiện kiểm tra URL.` });
+      return;
+    }
+    const rawUrl = String(req.body?.url || '').trim();
+    const check = validatePublicHttpsTarget(rawUrl);
+    if (!check.ok) {
+      res.status(400).json({ error: check.reason, code: 'SSRF_BLOCKED' });
+      return;
+    }
+    const start = Date.now();
+    try {
+      const response = await fetch(check.url.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TIM-TECH-HUB-SMP05-Probe/3.1' },
+      });
+      const latencyMs = Date.now() - start;
+      const status = response.status >= 200 && response.status < 400 ? 'VERIFIED' : 'FAILED';
+      res.json({
+        url: check.url.toString(),
+        reachable: response.status >= 200 && response.status < 400,
+        httpStatus: response.status,
+        latencyMs,
+        sslHttps: true,
+        serverHeader: response.headers.get('server') || null,
+        contentType: response.headers.get('content-type') || null,
+        status,
+        checkedAt: new Date().toISOString(),
+        checkedBy: actor,
+      });
+    } catch (err) {
+      res.json({
+        url: check.url.toString(),
+        reachable: false,
+        httpStatus: null,
+        latencyMs: Date.now() - start,
+        sslHttps: true,
+        status: 'FAILED',
+        error: err instanceof Error ? err.message : 'Network error',
+        checkedAt: new Date().toISOString(),
+        checkedBy: actor,
+      });
+    }
+  });
+
+  // Names-only environment variable checklist — NEVER exposes secret values!
+  app.get('/api/smp05/env-checklist', (_req: Request, res: Response) => {
+    const definitions: Array<{ key: string; service: string; requiredIn: Array<'development' | 'preview' | 'production'>; note: string }> = [
+      { key: 'GEMINI_API_KEY', service: 'gemini', requiredIn: ['development', 'preview', 'production'], note: 'Máy chủ AI Factory & One Command' },
+      { key: 'OPENAI_API_KEY', service: 'openai', requiredIn: ['preview', 'production'], note: 'Tùy chọn adapter OpenAI' },
+      { key: 'ANTHROPIC_API_KEY', service: 'anthropic', requiredIn: ['preview', 'production'], note: 'Tùy chọn adapter Anthropic' },
+      { key: 'SUPABASE_URL', service: 'supabase', requiredIn: ['preview', 'production'], note: 'PostgreSQL + RLS + JWT' },
+      { key: 'SUPABASE_ANON_KEY', service: 'supabase', requiredIn: ['preview', 'production'], note: 'Client public auth key' },
+      { key: 'SUPABASE_SERVICE_ROLE_KEY', service: 'supabase', requiredIn: ['preview', 'production'], note: 'Chỉ dùng server-side (KHÔNG expose client)' },
+      { key: 'GITHUB_TOKEN', service: 'github', requiredIn: ['preview', 'production'], note: 'GitHub Discovery & PR inspection' },
+      { key: 'VERCEL_TOKEN', service: 'vercel', requiredIn: ['preview', 'production'], note: 'Vercel Discovery & Preview inspection' },
+      { key: 'RESEND_API_KEY', service: 'resend', requiredIn: ['production'], note: 'Email transactional' },
+      { key: 'PAYOS_CLIENT_ID', service: 'payos', requiredIn: ['production'], note: 'Chỉ bật sau GATE 04' },
+      { key: 'GOOGLE_DRIVE_OAUTH_CLIENT_ID', service: 'drive', requiredIn: ['preview', 'production'], note: 'Read-only Google Drive Registry' },
+      { key: 'SOCIVI_API_BASE_URL', service: 'socivi', requiredIn: ['preview', 'production'], note: 'Tùy chọn khi SOCIVI mở API' },
+    ];
+    const items = definitions.map((def) => ({
+      key: def.key,
+      service: def.service,
+      requiredIn: def.requiredIn,
+      note: def.note,
+      presentInServerEnv: Boolean(process.env[def.key] && String(process.env[def.key]).trim().length > 0),
+    }));
+    const projectEnvNamesOnly = store.envVars.map((e) => ({
+      id: e.id,
+      projectId: e.projectId,
+      environment: e.environment,
+      key: e.key,
+      isSecret: e.scope === 'secret_ref' || e.scope === 'server',
+      configured: e.status === 'configured' || e.status === 'vault_referenced',
+      status: e.status,
+      scope: e.scope,
+    }));
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      securityNote: 'CHỈ TRẢ VỀ TÊN BIẾN (KEY NAMES) VÀ CỜ TRẠNG THÁI — TUYỆT ĐỐI KHÔNG TRẢ GIÁ TRỊ SECRET.',
+      serverKeys: items,
+      projectKeys: projectEnvNamesOnly,
+      missingServerKeysCount: items.filter((i) => !i.presentInServerEnv).length,
+      generatedAt: new Date().toISOString(),
     });
   });
 
