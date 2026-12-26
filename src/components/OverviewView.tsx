@@ -142,8 +142,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <p className="text-[11px] font-medium text-blue-200 truncate">
                 {tr(
                   lang,
-                  `Experience Mode · ${store.factoryAgents.length} Agent · 100+ phân hệ TH01–TH100+ · Production khóa`,
-                  `Experience Mode · ${store.factoryAgents.length} Agents · 100+ modules TH01–TH100+ · Production Locked`
+                  `Chế độ trải nghiệm · ${store.factoryAgents.length} tác nhân AI · 100+ phân hệ · Chưa bật vận hành thật`,
+                  `Experience Mode · ${store.factoryAgents.length} AI Agents · 100+ modules · Production Locked`
                 )}
               </p>
               <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-white">
@@ -167,7 +167,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300/30 bg-blue-600/85 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Wand2 className="w-3.5 h-3.5" />
-                {tr(lang, 'Setup Wizard', 'Setup Wizard')}
+                {tr(lang, 'Thiết lập hệ thống', 'System Setup')}
               </button>
             </div>
           </div>

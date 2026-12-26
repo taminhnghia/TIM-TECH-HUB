@@ -1,43 +1,35 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LayoutDashboard,
-  FolderKanban,
-  Layers,
-  Blocks,
-  Wand2,
-  GitBranch,
-  Globe,
-  Database,
-  CreditCard,
-  KeyRound,
-  Bot,
-  ShieldAlert,
-  Wallet,
-  FlaskConical,
-  ClipboardCheck,
-  BookOpen,
-  ShieldCheck,
-  ScrollText,
   Search,
   Moon,
   Sun,
   Menu,
   X,
   RotateCcw,
-  UserCheck,
-  UserCog,
-  Sparkles,
-  Grid2x2,
-  Factory,
-  BookMarked,
-  Workflow,
-  Rocket,
-  FolderGit2,
   PanelLeftClose,
   PanelLeftOpen,
+  ChevronDown,
+  ChevronRight,
+  Bell,
+  Sparkles,
+  User,
+  Shield,
+  Globe,
+  Settings,
+  LogOut,
+  Check,
+  LayoutDashboard,
+  FolderKanban,
+  ShieldAlert,
 } from 'lucide-react';
 import type { Lang, ModuleId, Project, RoleId, ThemeMode } from './types.ts';
 import { MODULE_META, ROLE_LABELS, tr } from './i18n.ts';
+import {
+  NAV_GROUPS_8,
+  findGroupByModule,
+  isValidModuleId,
+  type NavGroupId,
+} from './navigation.ts';
 import { apiRequest, fetchStore, setApiRole, type StoreResponse } from './api.ts';
 import { OverviewView } from './components/OverviewView.tsx';
 import { ProjectsView } from './components/ProjectsView.tsx';
@@ -60,93 +52,29 @@ import { CommandPalette } from './components/CommandPalette.tsx';
 import { IdentitySecurityView, ServiceAccountsView } from './components/IdentityViews.tsx';
 import { AutoConfigView, ModulesCatalogView } from './components/AutoConfigViews.tsx';
 import { FactoryView } from './components/FactoryView.tsx';
-import { DurableWorkflowsView, KnowledgeBaseView, ReleaseCenterView } from './components/FactoryOpsViews.tsx';
+import {
+  DurableWorkflowsView,
+  KnowledgeBaseView,
+  ReleaseCenterView,
+} from './components/FactoryOpsViews.tsx';
 import { PortfolioView } from './components/PortfolioView.tsx';
 
-interface NavGroup {
-  labelVi: string;
-  labelEn: string;
-  items: Array<{ id: ModuleId; icon: React.ComponentType<{ className?: string }> }>;
+function getInitialModuleFromHash(): ModuleId {
+  try {
+    const hash = window.location.hash.replace(/^#\/?/, '').split('?')[0].trim();
+    if (isValidModuleId(hash)) return hash;
+  } catch {
+    // ignore
+  }
+  return 'overview';
 }
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    labelVi: 'Điều hành',
-    labelEn: 'Command',
-    items: [
-      { id: 'overview', icon: LayoutDashboard },
-      { id: 'ai_ops', icon: Bot },
-    ],
-  },
-  {
-    labelVi: 'AI Software Factory',
-    labelEn: 'AI Software Factory',
-    items: [
-      { id: 'factory', icon: Factory },
-      { id: 'knowledge_base', icon: BookMarked },
-      { id: 'workflows', icon: Workflow },
-      { id: 'release_center', icon: Rocket },
-    ],
-  },
-  {
-    labelVi: 'Định danh & Tự động hóa',
-    labelEn: 'Identity & Automation',
-    items: [
-      { id: 'identity', icon: UserCheck },
-      { id: 'service_accounts', icon: UserCog },
-      { id: 'auto_config', icon: Sparkles },
-    ],
-  },
-  {
-    labelVi: 'Hệ sinh thái',
-    labelEn: 'Ecosystem',
-    items: [
-      { id: 'portfolio', icon: FolderGit2 },
-      { id: 'projects', icon: FolderKanban },
-      { id: 'templates', icon: Layers },
-      { id: 'modules_catalog', icon: Grid2x2 },
-    ],
-  },
-  {
-    labelVi: 'Tích hợp & Control Centers',
-    labelEn: 'Integrations & Control',
-    items: [
-      { id: 'services', icon: Blocks },
-      { id: 'wizard', icon: Wand2 },
-      { id: 'github', icon: GitBranch },
-      { id: 'vercel', icon: Globe },
-      { id: 'database', icon: Database },
-      { id: 'payments', icon: CreditCard },
-    ],
-  },
-  {
-    labelVi: 'Hạ tầng & Chất lượng',
-    labelEn: 'Infra & Quality',
-    items: [
-      { id: 'env_vars', icon: KeyRound },
-      { id: 'testing', icon: FlaskConical },
-      { id: 'readiness', icon: ClipboardCheck },
-      { id: 'docs', icon: BookOpen },
-    ],
-  },
-  {
-    labelVi: 'Quản trị',
-    labelEn: 'Governance',
-    items: [
-      { id: 'approvals', icon: ShieldAlert },
-      { id: 'costs', icon: Wallet },
-      { id: 'security', icon: ShieldCheck },
-      { id: 'audit', icon: ScrollText },
-    ],
-  },
-];
 
 export default function App() {
   const [store, setStore] = useState<StoreResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [module, setModule] = useState<ModuleId>('overview');
+  const [module, setModule] = useState<ModuleId>(() => getInitialModuleFromHash());
   const [moduleProjectId, setModuleProjectId] = useState<string | undefined>(undefined);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -169,20 +97,25 @@ export default function App() {
       return false;
     }
   });
+  const [openGroupId, setOpenGroupId] = useState<NavGroupId>(() => {
+    try {
+      const fromModule = findGroupByModule(getInitialModuleFromHash()).id;
+      if (fromModule !== 'overview') return fromModule;
+      const saved = localStorage.getItem('tim-open-group') as NavGroupId | null;
+      if (saved && NAV_GROUPS_8.some((g) => g.id === saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 'ai';
+  });
+
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'error' } | null>(null);
 
-  const toggleSidebarCollapsed = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('tim-sidebar-collapsed', String(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
+  const accountRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const notify = useCallback((msg: string, tone: 'info' | 'error' = 'info') => {
     setToast({ msg, tone });
@@ -222,49 +155,301 @@ export default function App() {
     }
   }, [theme]);
 
+  // Keep openGroupId synced when route changes externally or via hash
+  useEffect(() => {
+    const onHashChange = () => {
+      const target = getInitialModuleFromHash();
+      setModule(target);
+      const grp = findGroupByModule(target);
+      if (grp.items.length > 1) {
+        setOpenGroupId(grp.id);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Global keyboard shortcuts (Ctrl+K / Cmd+K / Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+        setAccountMenuOpen(false);
+        setNotifMenuOpen(false);
       } else if (e.key === 'Escape') {
         setPaletteOpen(false);
+        setAccountMenuOpen(false);
+        setNotifMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const navigate = (target: ModuleId, projectId?: string) => {
+  // Close popovers on outside click
+  useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, []);
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tim-sidebar-collapsed', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const navigate = useCallback((target: ModuleId, projectId?: string) => {
     setModule(target);
     setModuleProjectId(projectId);
     setMobileNavOpen(false);
+    setAccountMenuOpen(false);
+    setNotifMenuOpen(false);
+    const grp = findGroupByModule(target);
+    if (grp.items.length > 1) {
+      setOpenGroupId(grp.id);
+      try {
+        localStorage.setItem('tim-open-group', grp.id);
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      const nextHash = `#/${target}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleGroupClick = (groupId: NavGroupId) => {
+    const grp = NAV_GROUPS_8.find((g) => g.id === groupId);
+    if (!grp) return;
+    if (grp.items.length === 1) {
+      navigate(grp.items[0].id);
+      return;
+    }
+    const willOpen = openGroupId !== groupId;
+    setOpenGroupId(willOpen ? groupId : ('' as NavGroupId));
+    if (willOpen) {
+      try {
+        localStorage.setItem('tim-open-group', groupId);
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const openProject = (p: Project) => {
     setActiveProjectId(p.id);
   };
 
+  const activeGroup = useMemo(() => findGroupByModule(module), [module]);
   const activeProject = store?.projects.find((p) => p.id === activeProjectId) || null;
-  const pendingApprovalsCount = store?.approvals.filter((a) => a.status === 'pending').length || 0;
-  const pendingGatesCount = store?.approvalGates.filter((g) => g.status === 'pending').length || 0;
+  const activeProjectsCount = useMemo(
+    () => store?.projects.filter((p) => !p.isDeleted).length || 0,
+    [store?.projects]
+  );
+  const pendingApprovals = useMemo(
+    () => store?.approvals.filter((a) => a.status === 'pending') || [],
+    [store?.approvals]
+  );
+  const pendingGates = useMemo(
+    () => store?.approvalGates.filter((g) => g.status === 'pending') || [],
+    [store?.approvalGates]
+  );
+  const pendingCheckpoints = useMemo(
+    () =>
+      store?.checkpoints.filter(
+        (c) => c.status === 'awaiting_authentication' || c.status === 'awaiting_approval'
+      ) || [],
+    [store?.checkpoints]
+  );
+  const totalApprovalPending = pendingApprovals.length + pendingGates.length;
+  const totalNotifications = totalApprovalPending + pendingCheckpoints.length;
 
   const handleResetDemo = async () => {
+    setAccountMenuOpen(false);
     try {
       const data = await apiRequest<StoreResponse>('/api/reset-demo', { method: 'POST' });
       setStore(data);
-      notify(tr(lang, 'Đã đặt lại dữ liệu demo cô lập về ban đầu.', 'Demo dataset reset to initial seed.'));
+      notify(
+        tr(lang, 'Đã đặt lại dữ liệu trải nghiệm về ban đầu.', 'Demo dataset reset to initial seed.')
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Reset failed', 'error');
     }
   };
 
-  const renderSidebar = (collapsed = false) => (
+  const handleSwitchRole = (next: RoleId) => {
+    setRole(next);
+    setApiRole(next);
+    notify(
+      tr(
+        lang,
+        `Đã chuyển vai trò kiểm thử: ${ROLE_LABELS[next].vi}`,
+        `Switched demo preview role: ${ROLE_LABELS[next].en}`
+      )
+    );
+  };
+
+  const shortOwnerName = store?.ownerIdentity.initialized
+    ? store.ownerIdentity.adminEmail.split('@')[0]
+    : tr(lang, 'Chủ sở hữu', 'Owner');
+
+  const getGroupBadge = (groupId: NavGroupId): number => {
+    if (groupId === 'approvals') return totalApprovalPending;
+    if (groupId === 'projects') return activeProjectsCount;
+    if (groupId === 'services') return pendingCheckpoints.length;
+    return 0;
+  };
+
+  const getItemBadge = (id: ModuleId): number => {
+    if (id === 'approvals') return pendingApprovals.length;
+    if (id === 'release_center') return pendingGates.length;
+    if (id === 'auto_config') return pendingCheckpoints.length;
+    if (id === 'portfolio') return activeProjectsCount;
+    return 0;
+  };
+
+  const renderAccountPopoverContent = () => (
+    <div className="w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 text-[13px] z-50">
+      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+        <p className="font-semibold text-slate-900 dark:text-white truncate">{shortOwnerName}</p>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+          {ROLE_LABELS[role][lang]}
+          {store?.runtime?.authMode === 'experience_demo_isolated'
+            ? ` · ${tr(lang, 'Trải nghiệm', 'Demo')}`
+            : ''}
+        </p>
+      </div>
+
+      <div className="py-1">
+        <button
+          onClick={() => navigate('identity')}
+          className="w-full px-3 py-2 flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-left"
+        >
+          <User className="w-4 h-4 text-slate-400 shrink-0" />
+          {tr(lang, 'Hồ sơ cá nhân', 'Profile')}
+        </button>
+        <button
+          onClick={() => navigate('security')}
+          className="w-full px-3 py-2 flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-left"
+        >
+          <Shield className="w-4 h-4 text-slate-400 shrink-0" />
+          {tr(lang, 'Định danh và bảo mật', 'Identity & Security')}
+        </button>
+        <button
+          onClick={() => navigate('modules_catalog')}
+          className="w-full px-3 py-2 flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-left"
+        >
+          <Settings className="w-4 h-4 text-slate-400 shrink-0" />
+          {tr(lang, 'Cài đặt', 'Settings')}
+        </button>
+      </div>
+
+      <div className="py-1 border-t border-slate-100 dark:border-slate-800">
+        <button
+          onClick={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
+          className="w-full px-3 py-2 flex items-center justify-between text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2.5">
+            <Globe className="w-4 h-4 text-slate-400 shrink-0" />
+            {tr(lang, 'Ngôn ngữ', 'Language')}
+          </span>
+          <span className="text-[11px] font-mono text-slate-500">
+            {lang === 'vi' ? 'Tiếng Việt' : 'English'}
+          </span>
+        </button>
+        <button
+          onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          className="w-full px-3 py-2 flex items-center justify-between text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2.5">
+            {theme === 'light' ? (
+              <Moon className="w-4 h-4 text-slate-400 shrink-0" />
+            ) : (
+              <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+            )}
+            {tr(lang, 'Giao diện', 'Appearance')}
+          </span>
+          <span className="text-[11px] text-slate-500">
+            {theme === 'light' ? tr(lang, 'Sáng', 'Light') : tr(lang, 'Tối', 'Dark')}
+          </span>
+        </button>
+      </div>
+
+      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800">
+        <label className="block text-[10px] font-medium text-slate-400 mb-1">
+          {tr(lang, 'Xem thử vai trò', 'Role Preview')}
+        </label>
+        <select
+          aria-label={tr(lang, 'Xem thử vai trò', 'Role Preview')}
+          value={role}
+          onChange={(e) => handleSwitchRole(e.target.value as RoleId)}
+          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer"
+        >
+          {(Object.keys(ROLE_LABELS) as RoleId[]).map((r) => (
+            <option key={r} value={r}>
+              {ROLE_LABELS[r][lang]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="py-1 border-t border-slate-100 dark:border-slate-800">
+        {(role === 'owner' || role === 'administrator') && (
+          <button
+            onClick={handleResetDemo}
+            className="w-full px-3 py-2 flex items-center gap-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-left"
+          >
+            <RotateCcw className="w-4 h-4 text-slate-400 shrink-0" />
+            {tr(lang, 'Đặt lại dữ liệu mẫu', 'Reset demo data')}
+          </button>
+        )}
+        <button
+          onClick={() => {
+            setAccountMenuOpen(false);
+            handleSwitchRole('viewer');
+            notify(
+              tr(
+                lang,
+                'Đã chuyển về chế độ Chỉ xem an toàn.',
+                'Switched to safe read-only Viewer mode.'
+              )
+            );
+          }}
+          className="w-full px-3 py-2 flex items-center gap-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer text-left"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          {tr(lang, 'Đăng xuất', 'Sign out')}
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderSidebar = (collapsed: boolean, isMobileDrawer = false) => (
     <div className="h-full flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
       {/* Brand Wordmark */}
       <div
         className={`h-12 border-b border-slate-100 dark:border-slate-800 flex items-center shrink-0 ${
-          collapsed ? 'justify-center px-2' : 'justify-between px-4'
+          collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
         }`}
       >
         <button
@@ -274,218 +459,224 @@ export default function App() {
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect width="24" height="24" rx="6" fill="#0B1E3B" />
-            <path d="M6.5 8.5H17.5M12 8.5V16.5" stroke="#60A5FA" strokeWidth="2.2" strokeLinecap="round" />
+            <path
+              d="M6.5 8.5H17.5M12 8.5V16.5"
+              stroke="#60A5FA"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
             <circle cx="16.5" cy="15.5" r="1.7" fill="#FFFFFF" />
           </svg>
           {!collapsed && (
-            <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+            <span className="text-[13px] font-bold tracking-tight text-slate-900 dark:text-white">
               TIM TECH HUB
             </span>
           )}
         </button>
-        {!collapsed && (
+        {isMobileDrawer && (
           <button
             onClick={() => setMobileNavOpen(false)}
             aria-label={tr(lang, 'Đóng menu', 'Close menu')}
-            className="lg:hidden p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+            className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      {/* Navigation Links */}
-      <nav className={`flex-1 overflow-y-auto py-2.5 ${collapsed ? 'px-2 space-y-2' : 'px-2.5 space-y-3.5'}`}>
-        {NAV_GROUPS.map((group) => (
-          <div key={group.labelEn} className="space-y-0.5">
-            {!collapsed && (
-              <p className="px-2 text-[10px] font-medium text-slate-400 dark:text-slate-500 mb-1">
-                {lang === 'vi' ? group.labelVi : group.labelEn}
-              </p>
-            )}
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const active = module === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => navigate(item.id)}
-                  title={MODULE_META[item.id][lang]}
-                  className={`w-full flex items-center rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    collapsed ? 'justify-center p-2' : 'justify-between px-2 py-1.5'
-                  } ${
-                    active
-                      ? 'bg-[#0B1E3B] text-white dark:bg-blue-600'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2 truncate">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {!collapsed && <span className="truncate">{MODULE_META[item.id][lang]}</span>}
-                  </span>
-                  {!collapsed && item.id === 'approvals' && pendingApprovalsCount > 0 && (
-                    <span
-                      className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                        active ? 'text-blue-200' : 'text-amber-600 dark:text-amber-400'
-                      }`}
-                    >
-                      {pendingApprovalsCount}
-                    </span>
-                  )}
-                  {!collapsed && item.id === 'release_center' && pendingGatesCount > 0 && (
-                    <span
-                      className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                        active ? 'text-blue-200' : 'text-amber-600 dark:text-amber-400'
-                      }`}
-                    >
-                      {pendingGatesCount}
-                    </span>
-                  )}
-                  {!collapsed &&
-                    item.id === 'auto_config' &&
-                    (store?.checkpoints.filter(
-                      (c) => c.status === 'awaiting_authentication' || c.status === 'awaiting_approval'
-                    ).length || 0) > 0 && (
+      {/* Prominent One Command Primary Action */}
+      <div className={`pt-2.5 pb-1.5 shrink-0 ${collapsed ? 'px-2' : 'px-2.5'}`}>
+        <button
+          onClick={() => navigate('factory')}
+          title="One Command"
+          className={`w-full h-9 rounded-lg bg-[#0B1E3B] hover:bg-[#14305c] dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-[13px] font-semibold flex items-center transition-colors cursor-pointer ${
+            collapsed ? 'justify-center px-0' : 'justify-center gap-2 px-3'
+          }`}
+        >
+          <Sparkles className="w-[18px] h-[18px] shrink-0" />
+          {!collapsed && <span>One Command</span>}
+        </button>
+      </div>
+
+      {/* Exactly 8 Accordion Navigation Groups */}
+      <nav
+        aria-label={tr(lang, 'Điều hướng chính', 'Main navigation')}
+        className={`flex-1 overflow-y-auto py-1.5 space-y-0.5 ${collapsed ? 'px-2' : 'px-2.5'}`}
+      >
+        {NAV_GROUPS_8.map((group) => {
+          const GroupIcon = group.icon;
+          const isSingle = group.items.length === 1;
+          const isActiveGroup = activeGroup.id === group.id;
+          const isExpanded = !collapsed && !isSingle && openGroupId === group.id;
+          const groupBadge = getGroupBadge(group.id);
+          const groupLabel = lang === 'vi' ? group.labelVi : group.labelEn;
+
+          return (
+            <div key={group.id} className="space-y-0.5">
+              <button
+                onClick={() =>
+                  collapsed ? navigate(group.defaultModule) : handleGroupClick(group.id)
+                }
+                title={groupLabel}
+                className={`w-full h-9 rounded-lg text-[13px] font-medium flex items-center transition-colors cursor-pointer whitespace-nowrap ${
+                  collapsed ? 'justify-center px-0' : 'justify-between px-2.5'
+                } ${
+                  isActiveGroup && (isSingle || collapsed || !isExpanded)
+                    ? 'bg-slate-100 text-[#0B1E3B] dark:bg-slate-800 dark:text-white font-semibold'
+                    : isActiveGroup
+                    ? 'text-[#0B1E3B] dark:text-blue-400 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0">
+                  <GroupIcon className="w-[18px] h-[18px] shrink-0" />
+                  {!collapsed && <span className="truncate">{groupLabel}</span>}
+                </span>
+
+                {!collapsed && (
+                  <span className="inline-flex items-center gap-1.5 shrink-0">
+                    {groupBadge > 0 && (
                       <span
-                        className={`font-mono text-[11px] tabular-nums shrink-0 ${
-                          active ? 'text-blue-200' : 'text-amber-600 dark:text-amber-400'
+                        className={`font-mono text-[11px] tabular-nums ${
+                          group.id === 'approvals' || group.id === 'services'
+                            ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                            : 'text-slate-400 dark:text-slate-500'
                         }`}
                       >
-                        {
-                          store?.checkpoints.filter(
-                            (c) => c.status === 'awaiting_authentication' || c.status === 'awaiting_approval'
-                          ).length
-                        }
+                        {groupBadge}
                       </span>
                     )}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+                    {!isSingle &&
+                      (isExpanded ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      ))}
+                  </span>
+                )}
+              </button>
+
+              {/* Level-2 Submenu Items */}
+              {isExpanded && (
+                <div className="pl-7 pr-1 py-0.5 space-y-0.5">
+                  {group.items.map((item) => {
+                    const active = module === item.id;
+                    const badge = getItemBadge(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => navigate(item.id)}
+                        className={`w-full h-8 px-2.5 rounded-lg text-[13px] flex items-center justify-between transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#0B1E3B] text-white dark:bg-blue-600 font-medium'
+                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <span className="truncate">{MODULE_META[item.id][lang]}</span>
+                        {badge > 0 && (
+                          <span
+                            className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                              active
+                                ? 'text-blue-200'
+                                : item.id === 'approvals' ||
+                                  item.id === 'release_center' ||
+                                  item.id === 'auto_config'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
 
-      {/* Bottom Profile & Controls */}
-      <div className={`border-t border-slate-100 dark:border-slate-800 shrink-0 ${collapsed ? 'p-2 flex flex-col items-center gap-2' : 'p-2.5 space-y-2'}`}>
-        <div className={`flex items-center gap-2 ${collapsed ? 'justify-center' : 'px-1'}`}>
+      {/* Compact Account Trigger at Bottom of Sidebar */}
+      <div
+        className={`relative border-t border-slate-100 dark:border-slate-800 shrink-0 ${
+          collapsed ? 'p-2 flex justify-center' : 'p-2.5'
+        }`}
+      >
+        <button
+          onClick={() => {
+            if (isMobileDrawer) {
+              setMobileNavOpen(false);
+            }
+            setAccountMenuOpen((v) => !v);
+          }}
+          title={shortOwnerName}
+          className={`w-full rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center transition-colors cursor-pointer ${
+            collapsed ? 'justify-center p-1' : 'gap-2.5 px-2 py-1.5 text-left'
+          }`}
+        >
           <img
             src="/src/assets/images/owner_avatar_1798202585121.jpg"
-            alt="Account Owner"
+            alt={shortOwnerName}
             referrerPolicy="no-referrer"
             className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
           />
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-medium text-slate-900 dark:text-white truncate">
-                {store?.ownerIdentity.initialized
-                  ? store.ownerIdentity.adminEmail
-                  : tr(lang, 'Chưa khởi tạo Chủ sở hữu', 'Owner not claimed')}
+              <p className="text-[13px] font-medium text-slate-900 dark:text-white truncate leading-tight">
+                {shortOwnerName}
               </p>
-              <select
-                aria-label={tr(lang, 'Xem thử vai trò (Experience Demo)', 'Demo Role Preview')}
-                title={
-                  store?.runtime?.authMode === 'experience_demo_isolated'
-                    ? tr(lang, 'Chế độ xem thử RBAC cô lập trên dữ liệu demo', 'Isolated RBAC preview on demo data')
-                    : tr(lang, 'Vai trò phiên hiện tại', 'Current session role')
-                }
-                value={role}
-                onChange={(e) => {
-                  const next = e.target.value as RoleId;
-                  setRole(next);
-                  setApiRole(next);
-                  notify(
-                    tr(
-                      lang,
-                      `Đã chuyển vai trò kiểm thử (Demo): ${ROLE_LABELS[next].vi}`,
-                      `Switched demo preview role: ${ROLE_LABELS[next].en}`
-                    )
-                  );
-                }}
-                className="text-[11px] text-blue-700 dark:text-blue-400 bg-transparent font-medium focus:outline-none cursor-pointer"
-              >
-                {(Object.keys(ROLE_LABELS) as RoleId[]).map((r) => (
-                  <option key={r} value={r} className="text-slate-900 bg-white dark:text-white dark:bg-slate-900">
-                    {ROLE_LABELS[r][lang]}
-                  </option>
-                ))}
-              </select>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-tight">
+                {ROLE_LABELS[role][lang]}
+              </p>
             </div>
           )}
-        </div>
-
-        {collapsed ? (
-          <button
-            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-            aria-label="Toggle theme"
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-          </button>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
-              className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              {lang === 'vi' ? 'VI / EN' : 'EN / VI'}
-            </button>
-            <button
-              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-              aria-label="Toggle theme"
-              className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-              {theme === 'light' ? tr(lang, 'Tối', 'Dark') : tr(lang, 'Sáng', 'Light')}
-            </button>
-            {(role === 'owner' || role === 'administrator') && (
-              <button
-                onClick={handleResetDemo}
-                title={tr(lang, 'Đặt lại dữ liệu demo', 'Reset demo data')}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        )}
+        </button>
       </div>
     </div>
   );
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 overflow-x-hidden">
-      {/* Collapsible Desktop Sidebar */}
+      {/* Desktop Sidebar (240px expanded / 64px collapsed) */}
       <aside
         className={`hidden lg:block shrink-0 sticky top-0 h-screen transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-[64px]' : 'w-60'
+          sidebarCollapsed ? 'w-[64px]' : 'w-[240px]'
         }`}
       >
-        {renderSidebar(sidebarCollapsed)}
+        {renderSidebar(sidebarCollapsed, false)}
       </aside>
 
-      {/* Mobile Drawer Sidebar */}
+      {/* Tablet Icon Rail Sidebar (64px) */}
+      <aside className="hidden md:block lg:hidden w-[64px] shrink-0 sticky top-0 h-screen">
+        {renderSidebar(true, false)}
+      </aside>
+
+      {/* Mobile Navigation Drawer */}
       {mobileNavOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden bg-slate-950/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 md:hidden bg-slate-950/50 backdrop-blur-xs"
           onClick={() => setMobileNavOpen(false)}
         >
-          <div className="w-72 max-w-[85vw] h-full" onClick={(e) => e.stopPropagation()}>
-            {renderSidebar(false)}
+          <div className="w-[240px] max-w-[82vw] h-full" onClick={(e) => e.stopPropagation()}>
+            {renderSidebar(false, true)}
           </div>
         </div>
       )}
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Compact Contextual Top Bar */}
-        <header className="sticky top-0 z-30 h-12 px-3 sm:px-5 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur-sm flex items-center justify-between gap-3">
+        {/* Compact Enterprise Header */}
+        <header className="sticky top-0 z-30 h-12 px-3 sm:px-5 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur-sm flex items-center justify-between gap-2.5">
+          {/* Left: Sidebar Toggle + Breadcrumb */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => setMobileNavOpen(true)}
               aria-label={tr(lang, 'Mở menu', 'Open menu')}
-              className="lg:hidden p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="md:hidden p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-[18px] h-[18px]" />
             </button>
             <button
               onClick={toggleSidebarCollapsed}
@@ -493,47 +684,207 @@ export default function App() {
               title={tr(lang, 'Thu gọn / mở rộng thanh bên', 'Collapse / expand sidebar')}
               className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white cursor-pointer"
             >
-              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-[18px] h-[18px]" />
+              ) : (
+                <PanelLeftClose className="w-[18px] h-[18px]" />
+              )}
             </button>
-            <div className="flex items-center gap-1.5 text-xs sm:text-sm min-w-0 truncate">
-              <span className="text-slate-400 hidden sm:inline whitespace-nowrap">
-                {lang === 'vi' ? MODULE_META[module].groupVi : MODULE_META[module].groupEn}
-              </span>
-              <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] min-w-0 truncate">
+              {activeGroup.id !== 'overview' && (
+                <>
+                  <button
+                    onClick={() => navigate(activeGroup.defaultModule)}
+                    className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hidden sm:inline whitespace-nowrap cursor-pointer"
+                  >
+                    {lang === 'vi' ? activeGroup.labelVi : activeGroup.labelEn}
+                  </button>
+                  <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+                </>
+              )}
               <span className="font-semibold text-slate-900 dark:text-white truncate">
                 {MODULE_META[module][lang]}
               </span>
-            </div>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden md:inline text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              {store?.runtime?.appMode === 'production' ? 'PRODUCTION' : 'DEMO · V2.1.0'}
-            </span>
+          {/* Right: Global Search / Command Palette / Notifications / Account */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1 text-xs text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 whitespace-nowrap shrink-0 cursor-pointer"
+              title={tr(lang, 'Tìm kiếm nhanh (Ctrl+K)', 'Global Search (Ctrl+K)')}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 whitespace-nowrap cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{tr(lang, 'Tìm nhanh', 'Search')}</span>
-              <span className="hidden md:inline font-mono text-[10px] text-slate-400">Ctrl K</span>
+              <span className="hidden sm:inline">
+                {tr(lang, 'Tìm dự án, phân hệ...', 'Search...')}
+              </span>
+              <span className="hidden md:inline font-mono text-[10px] text-slate-400">
+                Ctrl+K
+              </span>
             </button>
+
+            {/* Notifications Popover */}
+            <div ref={notifRef} className="relative">
+              <button
+                onClick={() => {
+                  setNotifMenuOpen((v) => !v);
+                  setAccountMenuOpen(false);
+                }}
+                aria-label={tr(lang, 'Thông báo', 'Notifications')}
+                className="relative p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Bell className="w-[18px] h-[18px]" />
+                {totalNotifications > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-600 text-white text-[9px] font-mono leading-4 text-center tabular-nums">
+                    {totalNotifications}
+                  </span>
+                )}
+              </button>
+
+              {notifMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-80 max-w-[90vw] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-2 z-50">
+                  <div className="px-3.5 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                      {tr(lang, 'Thông báo chờ xử lý', 'Pending Notifications')}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      {totalNotifications}
+                    </span>
+                  </div>
+                  {totalNotifications === 0 ? (
+                    <div className="px-3.5 py-6 text-center text-xs text-slate-500 dark:text-slate-400 inline-flex flex-col items-center gap-1.5 w-full">
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      {tr(lang, 'Không có mục chờ xử lý.', 'All caught up.')}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+                      {pendingApprovals.slice(0, 3).map((item) => (
+                        <button
+                          key={item.id}
+                          onClick={() => navigate('approvals')}
+                          className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                        >
+                          <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                            {tr(lang, 'Yêu cầu phê duyệt', 'Approval required')}
+                          </p>
+                        </button>
+                      ))}
+                      {pendingGates.slice(0, 3).map((g) => (
+                        <button
+                          key={g.id}
+                          onClick={() => navigate('release_center')}
+                          className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                        >
+                          <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                            {g.title}
+                          </p>
+                          <p className="text-[11px] text-blue-700 dark:text-blue-400">
+                            {tr(lang, 'Cổng phát hành chờ duyệt', 'Release gate pending')}
+                          </p>
+                        </button>
+                      ))}
+                      {pendingCheckpoints.slice(0, 3).map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() => navigate('auto_config')}
+                          className="w-full px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                        >
+                          <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                            {c.title}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {tr(lang, 'Điểm xác thực thủ công', 'Manual auth checkpoint')}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Header Account Popover Trigger */}
+            <div ref={accountRef} className="relative">
+              <button
+                onClick={() => {
+                  setAccountMenuOpen((v) => !v);
+                  setNotifMenuOpen(false);
+                }}
+                aria-label={tr(lang, 'Tài khoản', 'Account menu')}
+                className="flex items-center gap-2 rounded-lg p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <img
+                  src="/src/assets/images/owner_avatar_1798202585121.jpg"
+                  alt={shortOwnerName}
+                  referrerPolicy="no-referrer"
+                  className="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-slate-700"
+                />
+              </button>
+              {accountMenuOpen && (
+                <div className="absolute right-0 mt-1.5 z-50">{renderAccountPopoverContent()}</div>
+              )}
+            </div>
           </div>
         </header>
 
-        {/* Compact Single-Viewport Body */}
-        <main className="flex-1 px-3 sm:px-4 lg:px-5 py-3 pb-20 lg:pb-3.5 max-w-[1440px] w-full mx-auto">
+        {/* Internal Workspace Tab Bar (shown inside grouped workspaces for fast switching) */}
+        {activeGroup.items.length > 1 && (
+          <div className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 px-3 sm:px-5 overflow-x-auto">
+            <div className="flex items-center gap-1 h-10 min-w-max">
+              {activeGroup.items.map((item) => {
+                const active = module === item.id;
+                const badge = getItemBadge(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => navigate(item.id)}
+                    className={`h-8 px-3 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0B1E3B]/10 text-[#0B1E3B] dark:bg-blue-600/20 dark:text-blue-300 font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <span>{MODULE_META[item.id][lang]}</span>
+                    {badge > 0 && (
+                      <span
+                        className={`font-mono text-[11px] tabular-nums ${
+                          item.id === 'approvals' ||
+                          item.id === 'release_center' ||
+                          item.id === 'auto_config'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Main Compact Workspace Container */}
+        <main className="flex-1 px-3 sm:px-4 lg:px-5 py-3 pb-20 md:pb-4 max-w-[1440px] w-full mx-auto">
           {loading ? (
-            <div className="space-y-4">
-              <div className="h-36 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div className="space-y-3">
+              <div className="h-28 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
+                  <div
+                    key={i}
+                    className="h-20 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse"
+                  />
                 ))}
               </div>
             </div>
           ) : error || !store ? (
-            <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-6 text-sm text-rose-800 dark:text-rose-200 space-y-3">
+            <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-5 text-sm text-rose-800 dark:text-rose-200 space-y-3">
               <p>{error || tr(lang, 'Không thể tải dữ liệu từ máy chủ.', 'Failed to load data.')}</p>
               <button
                 onClick={loadStore}
@@ -545,11 +896,11 @@ export default function App() {
           ) : (
             <>
               {store.runtime?.isEphemeral && (
-                <div className="mb-5 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+                <div className="mb-3 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200">
                   {tr(
                     lang,
-                    'Đang chạy Experience Mode trên Vercel serverless (bộ nhớ tạm thời, sẽ đặt lại khi cold start). Kết nối Supabase PostgreSQL để lưu dữ liệu bền vững.',
-                    'Running Experience Mode on Vercel serverless (ephemeral memory, resets on cold start). Connect Supabase PostgreSQL for persistent storage.'
+                    'Chế độ trải nghiệm trên Vercel đang dùng bộ nhớ tạm thời. Kết nối Supabase PostgreSQL để lưu dữ liệu bền vững.',
+                    'Running Experience Mode on Vercel with ephemeral memory. Connect Supabase PostgreSQL for persistent storage.'
                   )}
                 </div>
               )}
@@ -625,33 +976,79 @@ export default function App() {
                 />
               )}
               {module === 'env_vars' && (
-                <EnvVarsView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <EnvVarsView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'approvals' && (
-                <ApprovalsView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <ApprovalsView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'costs' && <CostsView store={store} lang={lang} />}
               {module === 'testing' && (
-                <TestingView store={store} lang={lang} onRefresh={loadStore} onNotify={notify} />
+                <TestingView
+                  store={store}
+                  lang={lang}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'readiness' && (
                 <ReadinessView store={store} lang={lang} onOpenProject={openProject} />
               )}
               {module === 'docs' && (
-                <DocsView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <DocsView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'security' && (
-                <SecurityView store={store} lang={lang} role={role} onChangeRole={(next) => { setRole(next); setApiRole(next); }} />
+                <SecurityView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onChangeRole={handleSwitchRole}
+                />
               )}
               {module === 'audit' && <AuditView store={store} lang={lang} />}
               {module === 'identity' && (
-                <IdentitySecurityView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <IdentitySecurityView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'service_accounts' && (
-                <ServiceAccountsView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <ServiceAccountsView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'auto_config' && (
-                <AutoConfigView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <AutoConfigView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'portfolio' && (
                 <PortfolioView
@@ -675,13 +1072,31 @@ export default function App() {
                 />
               )}
               {module === 'knowledge_base' && (
-                <KnowledgeBaseView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <KnowledgeBaseView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'workflows' && (
-                <DurableWorkflowsView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <DurableWorkflowsView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'release_center' && (
-                <ReleaseCenterView store={store} lang={lang} role={role} onRefresh={loadStore} onNotify={notify} />
+                <ReleaseCenterView
+                  store={store}
+                  lang={lang}
+                  role={role}
+                  onRefresh={loadStore}
+                  onNotify={notify}
+                />
               )}
               {module === 'modules_catalog' && (
                 <ModulesCatalogView lang={lang} onNavigate={(m) => navigate(m)} />
@@ -729,40 +1144,30 @@ export default function App() {
         </>
       )}
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar (< md) */}
       <nav
         aria-label={tr(lang, 'Điều hướng di động', 'Mobile navigation')}
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-16 items-center px-1">
           {[
-            { id: 'overview' as ModuleId, icon: LayoutDashboard, labelVi: 'Tổng quan', labelEn: 'Home' },
-            { id: 'projects' as ModuleId, icon: FolderKanban, labelVi: 'Dự án', labelEn: 'Projects' },
-            { id: 'factory' as ModuleId, icon: Factory, labelVi: 'Factory', labelEn: 'Factory', primary: true },
-            {
-              id: 'approvals' as ModuleId,
-              icon: ShieldAlert,
-              labelVi: 'Duyệt',
-              labelEn: 'Approvals',
-              badge: pendingApprovalsCount,
-            },
+            { id: 'overview' as ModuleId, group: 'overview' as NavGroupId, icon: LayoutDashboard, labelVi: 'Tổng quan', labelEn: 'Home' },
+            { id: 'portfolio' as ModuleId, group: 'projects' as NavGroupId, icon: FolderKanban, labelVi: 'Dự án', labelEn: 'Projects' },
+            { id: 'factory' as ModuleId, group: 'ai' as NavGroupId, icon: Sparkles, labelVi: 'One Command', labelEn: 'AI Hub', primary: true },
+            { id: 'approvals' as ModuleId, group: 'approvals' as NavGroupId, icon: ShieldAlert, labelVi: 'Phê duyệt', labelEn: 'Approvals', badge: totalApprovalPending },
           ].map((item) => {
             const Icon = item.icon;
-            const active = module === item.id;
+            const active = activeGroup.id === item.group;
             return (
               <button
                 key={item.id}
                 onClick={() => navigate(item.id)}
                 className={`relative flex flex-col items-center justify-center gap-0.5 h-full text-[10px] font-medium cursor-pointer transition-colors ${
-                  item.primary
-                    ? 'text-[#0B1E3B] dark:text-blue-400'
-                    : active
-                    ? 'text-[#0B1E3B] dark:text-blue-400'
-                    : 'text-slate-500 dark:text-slate-400'
+                  active ? 'text-[#0B1E3B] dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center rounded-xl transition-colors ${
+                  className={`flex items-center justify-center rounded-lg transition-colors ${
                     item.primary
                       ? active
                         ? 'w-10 h-7 bg-[#0B1E3B] dark:bg-blue-600 text-white'
@@ -770,9 +1175,11 @@ export default function App() {
                       : 'w-7 h-6'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-[18px] h-[18px]" />
                 </span>
-                <span className="truncate max-w-[64px]">{lang === 'vi' ? item.labelVi : item.labelEn}</span>
+                <span className="truncate max-w-[68px]">
+                  {lang === 'vi' ? item.labelVi : item.labelEn}
+                </span>
                 {item.badge && item.badge > 0 ? (
                   <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-amber-600 text-white text-[9px] font-mono leading-4 text-center tabular-nums">
                     {item.badge}
@@ -786,18 +1193,18 @@ export default function App() {
             className="flex flex-col items-center justify-center gap-0.5 h-full text-[10px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer"
           >
             <span className="flex items-center justify-center w-7 h-6">
-              <Menu className="w-4 h-4" />
+              <Menu className="w-[18px] h-[18px]" />
             </span>
             <span>{tr(lang, 'Thêm', 'More')}</span>
           </button>
         </div>
       </nav>
 
-      {/* Toast Notification (clears mobile bottom bar cleanly) */}
+      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-[60] max-w-sm rounded-lg border px-4 py-2.5 text-xs font-medium shadow-lg ${
+          className={`fixed bottom-20 md:bottom-5 right-4 md:right-5 z-[60] max-w-sm rounded-lg border px-4 py-2.5 text-xs font-medium shadow-lg ${
             toast.tone === 'error'
               ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100'
               : 'border-slate-200 bg-slate-900 text-white dark:border-slate-700 dark:bg-white dark:text-slate-900'

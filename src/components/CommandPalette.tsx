@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, ArrowRight, Plus, Moon, Sun, Globe } from 'lucide-react';
+import { Search, ArrowRight, Plus, Moon, Sun, Globe, Sparkles } from 'lucide-react';
 import type { HubStore, Lang, ModuleId, Project } from '../types.ts';
 import { MODULE_META, LIFECYCLE_LABELS, tr } from '../i18n.ts';
 
@@ -41,7 +41,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const modules = (Object.keys(MODULE_META) as ModuleId[]).filter((id) => {
       if (!q) return true;
       const m = MODULE_META[id];
-      return m.vi.toLowerCase().includes(q) || m.en.toLowerCase().includes(q) || id.includes(q);
+      return (
+        m.vi.toLowerCase().includes(q) ||
+        m.en.toLowerCase().includes(q) ||
+        m.groupVi.toLowerCase().includes(q) ||
+        m.groupEn.toLowerCase().includes(q) ||
+        id.includes(q)
+      );
     });
     const projects = store.projects
       .filter((p) => !p.isDeleted)
@@ -55,7 +61,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         );
       })
       .slice(0, 8);
-    return { modules: modules.slice(0, 6), projects };
+    return { modules: modules.slice(0, 8), projects };
   }, [query, store.projects]);
 
   if (!open) return null;
@@ -96,6 +102,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <p className="px-2.5 py-1 text-xs font-medium text-slate-500 dark:text-slate-400">
               {tr(lang, 'Thao tác nhanh', 'Quick Actions')}
             </p>
+            <button
+              onClick={() => {
+                onClose();
+                onNavigate('factory');
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                One Command
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+            </button>
             <button
               onClick={() => {
                 onClose();

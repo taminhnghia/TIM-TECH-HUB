@@ -170,3 +170,19 @@ test('Store sanitization never leaks passcodeHash or passcodeSalt to client', as
     assert.equal(store.runtime.schemaVersion, '2.1.0');
   });
 });
+
+test('SMP03-UI navigation defines exactly 8 Level-1 groups with full route coverage and clean labels', async () => {
+  const { NAV_GROUPS_8, findGroupByModule } = await import('../src/navigation.ts');
+  const { MODULE_META } = await import('../src/i18n.ts');
+  assert.equal(NAV_GROUPS_8.length, 8);
+  const mappedIds = NAV_GROUPS_8.flatMap((g) => g.items.map((i) => i.id));
+  const metaIds = Object.keys(MODULE_META);
+  assert.equal(mappedIds.length, metaIds.length);
+  for (const id of metaIds) {
+    assert.ok(mappedIds.includes(id), `Route ${id} must be mapped in NAV_GROUPS_8`);
+    assert.ok(findGroupByModule(id), `findGroupByModule(${id}) must resolve a group`);
+    const label = MODULE_META[id].vi;
+    assert.doesNotMatch(label, /TH\d{2}/, `Nav label "${label}" must not contain THxx codes`);
+    assert.doesNotMatch(label, /\(\d+\)/, `Nav label "${label}" must not hardcode counts`);
+  }
+});
