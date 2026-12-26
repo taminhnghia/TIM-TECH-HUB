@@ -1,0 +1,23 @@
+{
+  "name": "TIM TECH HUB",
+  "short_name": "TIM HUB",
+  "description": "Nền tảng quản trị công nghệ tập trung và điều hành AI cho toàn bộ hệ sinh thái dự án TIM.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1E3B",
+  "theme_color": "#0B1E3B",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

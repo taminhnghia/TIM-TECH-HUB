@@ -344,14 +344,22 @@ export default function App() {
 
   const renderAccountPopoverContent = () => (
     <div className="w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 text-[13px] z-50">
-      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
-        <p className="font-semibold text-slate-900 dark:text-white truncate">{shortOwnerName}</p>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-          {ROLE_LABELS[role][lang]}
-          {store?.runtime?.authMode === 'experience_demo_isolated'
-            ? ` · ${tr(lang, 'Trải nghiệm', 'Demo')}`
-            : ''}
-        </p>
+      <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2.5">
+        <img
+          src="/src/assets/images/tim_owner_avatar_1798277165204.jpg"
+          alt={shortOwnerName}
+          referrerPolicy="no-referrer"
+          className="w-9 h-9 rounded-full object-cover object-top border border-slate-200 dark:border-slate-700 shrink-0"
+        />
+        <div className="min-w-0">
+          <p className="font-semibold text-slate-900 dark:text-white truncate">{shortOwnerName}</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            {ROLE_LABELS[role][lang]}
+            {store?.runtime?.authMode === 'experience_demo_isolated'
+              ? ` · ${tr(lang, 'Trải nghiệm', 'Demo')}`
+              : ''}
+          </p>
+        </div>
       </div>
 
       <div className="py-1">
@@ -471,16 +479,12 @@ export default function App() {
           title="TIM TECH HUB"
           className="inline-flex items-center gap-2 text-left cursor-pointer whitespace-nowrap shrink-0"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect width="24" height="24" rx="6" fill="#0B1E3B" />
-            <path
-              d="M6.5 8.5H17.5M12 8.5V16.5"
-              stroke="#60A5FA"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-            <circle cx="16.5" cy="15.5" r="1.7" fill="#FFFFFF" />
-          </svg>
+          <img
+            src="/logo.svg"
+            alt="TIM TECH HUB"
+            referrerPolicy="no-referrer"
+            className="w-6 h-6 rounded-md shrink-0 shadow-sm"
+          />
           {!collapsed && (
             <span className="text-[13px] font-bold tracking-tight text-slate-900 dark:text-white">
               TIM TECH HUB
@@ -631,7 +635,7 @@ export default function App() {
           }`}
         >
           <img
-            src="/src/assets/images/owner_avatar_1798202585121.jpg"
+            src="/src/assets/images/tim_owner_avatar_1798277165204.jpg"
             alt={shortOwnerName}
             referrerPolicy="no-referrer"
             className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
@@ -832,7 +836,7 @@ export default function App() {
                 className="flex items-center gap-2 rounded-lg p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <img
-                  src="/src/assets/images/owner_avatar_1798202585121.jpg"
+                  src="/src/assets/images/tim_owner_avatar_1798277165204.jpg"
                   alt={shortOwnerName}
                   referrerPolicy="no-referrer"
                   className="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-slate-700"

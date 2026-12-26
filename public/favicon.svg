@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="timBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1E3B" />
+      <stop offset="100%" stop-color="#173A73" />
+    </linearGradient>
+    <linearGradient id="timAccent" x1="14" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="55%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#timBg)" />
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#60A5FA" stroke-opacity="0.24" stroke-width="1.5" />
+  <path d="M16 20C16 17.7909 17.7909 16 20 16H44C46.2091 16 48 17.7909 48 20V21.5C48 23.7091 46.2091 25.5 44 25.5H36.75V44C36.75 46.2091 34.9591 48 32.75 48H31.25C29.0409 48 27.25 46.2091 27.25 44V25.5H20C17.7909 25.5 16 23.7091 16 21.5V20Z" fill="url(#timAccent)" />
+  <rect x="40.5" y="34.5" width="9" height="9" rx="3" fill="#FFFFFF" />
+  <circle cx="45" cy="39" r="2" fill="#0B1E3B" />
+  <path d="M16 34.5H22.5V41C22.5 42.3807 21.3807 43.5 20 43.5H18.5C17.1193 43.5 16 42.3807 16 41V34.5Z" fill="#93C5FD" fill-opacity="0.45" />
+</svg>

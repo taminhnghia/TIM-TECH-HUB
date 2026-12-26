@@ -156,32 +156,40 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Compact Executive Command Banner + One Command Quick Launch */}
       <section className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-[#0B1E3B]">
         <img
-          src="/src/assets/images/command_hero_backdrop_1798202585974.jpg"
-          alt=""
+          src="/src/assets/images/tim_og_thumbnail_1798277168545.jpg"
+          alt="TIM TECH HUB thumbnail"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full object-cover opacity-50"
+          className="absolute inset-0 h-full w-full object-cover opacity-55"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#0B1E3B]/95 via-[#0B1E3B]/82 to-[#0B1E3B]/55"
+          className="absolute inset-0 bg-gradient-to-r from-[#0B1E3B]/95 via-[#0B1E3B]/80 to-[#0B1E3B]/45"
         />
         <div className="relative px-4 py-3.5 sm:px-5 sm:py-4 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-blue-200 truncate">
-                {tr(
-                  lang,
-                  `Chế độ trải nghiệm · ${store.factoryAgents.length} tác nhân AI · 100+ phân hệ · Chưa bật vận hành thật`,
-                  `Experience Mode · ${store.factoryAgents.length} AI Agents · 100+ modules · Production Locked`
-                )}
-              </p>
-              <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-white">
-                {tr(
-                  lang,
-                  'TIM TECH HUB V2.2.0 · AI Software Factory',
-                  'TIM TECH HUB V2.2.0 · AI Software Factory'
-                )}
-              </h1>
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src="/logo.svg"
+                alt="TIM TECH HUB"
+                referrerPolicy="no-referrer"
+                className="w-10 h-10 rounded-xl border border-white/20 shadow-lg shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-blue-200 truncate">
+                  {tr(
+                    lang,
+                    `Chế độ trải nghiệm · ${store.factoryAgents.length} tác nhân AI · 100+ phân hệ · Chưa bật vận hành thật`,
+                    `Experience Mode · ${store.factoryAgents.length} AI Agents · 100+ modules · Production Locked`
+                  )}
+                </p>
+                <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-white">
+                  {tr(
+                    lang,
+                    'TIM TECH HUB V2.2.0 · AI Software Factory',
+                    'TIM TECH HUB V2.2.0 · AI Software Factory'
+                  )}
+                </h1>
+              </div>
             </div>
             <div className="flex items-center gap-2 shrink-0 overflow-x-auto">
               <button
