@@ -13,6 +13,7 @@ import {
 import type { HubStore, Lang, ModuleId, ServiceItem } from '../types.ts';
 import { formatDateTime, tr } from '../i18n.ts';
 import { apiRequest } from '../api.ts';
+import { AdaptersStatusPanel } from './AdaptersStatusPanel.tsx';
 
 interface ControlCentersProps {
   mode: 'services' | 'github' | 'vercel' | 'database' | 'payments';
@@ -124,6 +125,8 @@ export const ControlCentersView: React.FC<ControlCentersProps> = ({
             )}
           </p>
         </div>
+
+        <AdaptersStatusPanel lang={lang} onNotify={onNotify} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {store.services.map((svc) => {

@@ -19,6 +19,7 @@ import {
   Search,
   RotateCcw,
 } from 'lucide-react';
+import { TestingMatrixPanel } from './TestingMatrixPanel.tsx';
 import type {
   EnvironmentTier,
   HubStore,
@@ -552,6 +553,8 @@ export const TestingView: React.FC<{
           )}
         </p>
       </div>
+
+      <TestingMatrixPanel lang={lang} />
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-wrap items-end gap-3">
         <label className="block space-y-1 text-xs min-w-[200px]">

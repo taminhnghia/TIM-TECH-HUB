@@ -9,12 +9,24 @@ import {
   RotateCcw,
   XCircle,
   ShieldCheck,
+  ShieldAlert,
+  ArrowRight,
   Rocket,
   Wrench,
+  X,
 } from 'lucide-react';
-import type { GateDecisionStatus, HubStore, KnowledgeEntryKind, Lang, RoleId } from '../types.ts';
+import type {
+  ApprovalGateItem,
+  DurableWorkflow,
+  GateDecisionStatus,
+  HubStore,
+  KnowledgeEntryKind,
+  Lang,
+  ModuleId,
+  RoleId,
+} from '../types.ts';
 import { formatDateTime, tr } from '../i18n.ts';
-import { apiRequest } from '../api.ts';
+import { ApiError, apiRequest } from '../api.ts';
 
 interface CommonProps {
   store: HubStore;
@@ -22,6 +34,7 @@ interface CommonProps {
   role: RoleId;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, tone?: 'info' | 'error') => void;
+  onNavigate?: (module: ModuleId) => void;
 }
 
 /* ---------------- TH70-72: AI KNOWLEDGE BASE ---------------- */
@@ -197,10 +210,38 @@ export const KnowledgeBaseView: React.FC<CommonProps> = ({ store, lang, role, on
 };
 
 /* ---------------- TH84-87: DURABLE WORKFLOW ENGINE ---------------- */
-export const DurableWorkflowsView: React.FC<CommonProps> = ({ store, lang, role, onRefresh, onNotify }) => {
+export const DurableWorkflowsView: React.FC<CommonProps> = ({
+  store,
+  lang,
+  role,
+  onRefresh,
+  onNotify,
+  onNavigate,
+}) => {
   const [newTitle, setNewTitle] = useState('');
   const [newProjectId, setNewProjectId] = useState('');
+  const [blockingGate, setBlockingGate] = useState<{
+    wf: DurableWorkflow;
+    gateStep: string;
+    message: string;
+    gate: ApprovalGateItem | null;
+  } | null>(null);
+  const [decisionNote, setDecisionNote] = useState('');
+  const [deciding, setDeciding] = useState(false);
+
   const activeProjects = useMemo(() => store.projects.filter((p) => !p.isDeleted), [store.projects]);
+  const isOwner = role === 'owner';
+
+  const findMatchingGate = (wf: DurableWorkflow, gateStep: string): ApprovalGateItem | null => {
+    const match = gateStep.match(/GATE[\s_-]*(0[1-4])/i);
+    if (!match) return null;
+    const gateCode = `GATE_${match[1]}`;
+    const exact = store.approvalGates.find(
+      (g) => g.gateCode === gateCode && wf.projectId && g.projectId === wf.projectId
+    );
+    if (exact) return exact;
+    return store.approvalGates.find((g) => g.gateCode === gateCode) || null;
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,7 +268,55 @@ export const DurableWorkflowsView: React.FC<CommonProps> = ({ store, lang, role,
       await onRefresh();
       onNotify(tr(lang, `Đã thực hiện "${action}" và lưu checkpoint.`, `Executed "${action}" with checkpoint saved.`));
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'GATE_APPROVAL_REQUIRED') {
+        const wf = store.durableWorkflows.find((w) => w.id === id);
+        const gateStep = typeof err.data.gateStep === 'string' ? err.data.gateStep : 'GATE';
+        if (wf) {
+          setDecisionNote('');
+          setBlockingGate({
+            wf,
+            gateStep,
+            message: err.message,
+            gate: findMatchingGate(wf, gateStep),
+          });
+        }
+        onNotify(err.message, 'error');
+        return;
+      }
+      if (err instanceof ApiError && err.status === 409 && err.code === 'RETRY_LIMIT_REACHED') {
+        await onRefresh();
+        onNotify(err.message, 'error');
+        return;
+      }
       onNotify(err instanceof Error ? err.message : 'Action failed', 'error');
+    }
+  };
+
+  const handleInlineDecision = async (decision: GateDecisionStatus) => {
+    if (!blockingGate?.gate) return;
+    setDeciding(true);
+    try {
+      await apiRequest(`/api/factory/gates/${blockingGate.gate.id}/decide`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision,
+          note: decisionNote.trim() || `${decision} from workflow inline drawer`,
+        }),
+      });
+      await onRefresh();
+      onNotify(
+        tr(
+          lang,
+          `Đã cập nhật ${blockingGate.gate.gateCode}: ${decision}.`,
+          `Updated ${blockingGate.gate.gateCode}: ${decision}.`
+        )
+      );
+      setBlockingGate(null);
+      setDecisionNote('');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Decision failed', 'error');
+    } finally {
+      setDeciding(false);
     }
   };
 
@@ -343,6 +432,149 @@ export const DurableWorkflowsView: React.FC<CommonProps> = ({ store, lang, role,
           </div>
         ))}
       </div>
+
+      {/* Inline Slide-Over Gate Approval Drawer (HTTP 409 GATE_APPROVAL_REQUIRED) */}
+      {blockingGate && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px]"
+          onClick={() => setBlockingGate(null)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr(lang, 'Phê duyệt cổng quản trị', 'Gate Approval Drawer')}
+            className="w-full max-w-md bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full shadow-2xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-amber-700 dark:text-amber-400">
+                  <ShieldAlert className="w-4 h-4" />
+                  {blockingGate.gateStep} · 409 CHECKPOINT
+                </div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white mt-1">
+                  {blockingGate.wf.title}
+                </h2>
+              </div>
+              <button
+                onClick={() => setBlockingGate(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 flex-1 overflow-y-auto space-y-4 text-xs">
+              <div className="rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 p-3 text-amber-900 dark:text-amber-200 leading-relaxed">
+                {blockingGate.message}
+              </div>
+
+              {blockingGate.gate ? (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                      {blockingGate.gate.gateCode}
+                    </span>
+                    <span className="rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 font-mono text-[10px] uppercase">
+                      {blockingGate.gate.status}
+                    </span>
+                  </div>
+                  <p className="font-medium text-slate-800 dark:text-slate-200">
+                    {blockingGate.gate.title}
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {blockingGate.gate.scopeSummary}
+                  </p>
+                  {blockingGate.gate.checklist?.length > 0 && (
+                    <ul className="pt-1 space-y-1 text-[11px] text-slate-600 dark:text-slate-400 list-disc pl-4">
+                      {blockingGate.gate.checklist.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {isOwner ? (
+                    <div className="pt-3 space-y-2.5 border-t border-slate-200 dark:border-slate-800">
+                      <label className="block space-y-1">
+                        <span className="text-slate-600 dark:text-slate-400 font-medium">
+                          {tr(lang, 'Ghi chú quyết định của Owner', 'Owner Decision Note')}
+                        </span>
+                        <textarea
+                          rows={3}
+                          value={decisionNote}
+                          onChange={(e) => setDecisionNote(e.target.value)}
+                          placeholder={tr(lang, 'Nhập lý do phê duyệt hoặc yêu cầu chỉnh sửa...', 'Optional decision rationale...')}
+                          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs focus:outline-none focus:border-blue-500"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => handleInlineDecision('approved')}
+                          disabled={deciding}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          {tr(lang, 'Phê duyệt cổng', 'Approve Gate')}
+                        </button>
+                        <button
+                          onClick={() => handleInlineDecision('changes_requested')}
+                          disabled={deciding}
+                          className="rounded-lg border border-amber-300 dark:border-amber-800 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300 disabled:opacity-50 cursor-pointer"
+                        >
+                          {tr(lang, 'Yêu cầu sửa', 'Request Changes')}
+                        </button>
+                        <button
+                          onClick={() => handleInlineDecision('rejected')}
+                          disabled={deciding}
+                          className="rounded-lg border border-rose-300 dark:border-rose-900 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-400 disabled:opacity-50 cursor-pointer"
+                        >
+                          {tr(lang, 'Từ chối', 'Reject')}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pt-2 text-[11px] text-slate-600 dark:text-slate-400">
+                      {tr(
+                        lang,
+                        `Vai trò hiện tại "${role}" không có quyền phê duyệt cổng Owner. Chuyển sang vai trò Owner hoặc mở trung tâm Phê duyệt.`,
+                        `Current role "${role}" cannot approve Owner gates. Switch to Owner or open Approvals.`
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 text-slate-600 dark:text-slate-400">
+                  {tr(
+                    lang,
+                    `Chưa có bản ghi cổng phê duyệt khớp với ${blockingGate.gateStep} cho dự án này. Hãy tạo/mở cổng trong trung tâm Phê duyệt trước khi chạy tiếp.`,
+                    `No approval gate record matches ${blockingGate.gateStep} for this project yet. Open Approvals to create or approve it first.`
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <button
+                onClick={() => setBlockingGate(null)}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                {tr(lang, 'Đóng', 'Close')}
+              </button>
+              {onNavigate && (
+                <button
+                  onClick={() => {
+                    setBlockingGate(null);
+                    onNavigate('approvals');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1E3B] dark:bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white cursor-pointer"
+                >
+                  {tr(lang, 'Mở trung tâm Phê duyệt', 'Open Approvals')}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 };

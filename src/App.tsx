@@ -30,7 +30,14 @@ import {
   isValidModuleId,
   type NavGroupId,
 } from './navigation.ts';
-import { apiRequest, fetchStore, setApiRole, type StoreResponse } from './api.ts';
+import {
+  apiRequest,
+  fetchStore,
+  onVersionConflict,
+  setApiRole,
+  type StoreResponse,
+  type VersionConflictEvent,
+} from './api.ts';
 import { OverviewView } from './components/OverviewView.tsx';
 import { ProjectsView } from './components/ProjectsView.tsx';
 import { Project360Drawer, ProjectFormModal } from './components/ProjectModals.tsx';
@@ -113,6 +120,7 @@ export default function App() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [notifMenuOpen, setNotifMenuOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'error' } | null>(null);
+  const [versionConflict, setVersionConflict] = useState<VersionConflictEvent | null>(null);
 
   const accountRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -143,6 +151,12 @@ export default function App() {
   useEffect(() => {
     loadStore();
   }, [loadStore]);
+
+  useEffect(() => {
+    return onVersionConflict((event) => {
+      setVersionConflict(event);
+    });
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -895,6 +909,46 @@ export default function App() {
             </div>
           ) : (
             <>
+              {versionConflict && (
+                <div
+                  role="alert"
+                  className="mb-3 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-rose-900 dark:text-rose-200"
+                >
+                  <div className="min-w-0">
+                    <span className="font-semibold">
+                      {tr(lang, 'Xung đột phiên bản dữ liệu (HTTP 409): ', 'Version conflict detected (HTTP 409): ')}
+                    </span>
+                    <span>
+                      {versionConflict.expectedVersion !== undefined &&
+                      versionConflict.currentVersion !== undefined
+                        ? tr(
+                            lang,
+                            `Bạn đang sửa v${versionConflict.expectedVersion}, máy chủ đã lên v${versionConflict.currentVersion}. Dữ liệu không bị ghi đè.`,
+                            `You edited v${versionConflict.expectedVersion}, server is now at v${versionConflict.currentVersion}. Changes were not overwritten.`
+                          )
+                        : versionConflict.message}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={async () => {
+                        await loadStore();
+                        setVersionConflict(null);
+                        notify(tr(lang, 'Đã tải lại trạng thái mới nhất từ máy chủ.', 'Reloaded latest state from server.'));
+                      }}
+                      className="rounded-md bg-rose-700 hover:bg-rose-800 px-3 py-1 text-[11px] font-medium text-white cursor-pointer"
+                    >
+                      {tr(lang, 'Tải lại mới nhất', 'Reload Latest')}
+                    </button>
+                    <button
+                      onClick={() => setVersionConflict(null)}
+                      className="rounded-md border border-rose-300 dark:border-rose-700 px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                    >
+                      {tr(lang, 'Ẩn', 'Dismiss')}
+                    </button>
+                  </div>
+                </div>
+              )}
               {store.runtime?.isEphemeral && (
                 <div className="mb-3 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200">
                   {tr(
@@ -1087,6 +1141,7 @@ export default function App() {
                   role={role}
                   onRefresh={loadStore}
                   onNotify={notify}
+                  onNavigate={navigate}
                 />
               )}
               {module === 'release_center' && (

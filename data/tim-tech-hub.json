@@ -8518,65 +8518,65 @@
   "acceptanceReports": [],
   "auditLogs": [
     {
-      "id": "aud-my46y7ws-eoxp",
-      "timestamp": "2026-12-26T09:02:28.492Z",
+      "id": "aud-my47pqq5-dyjn",
+      "timestamp": "2026-12-26T09:23:52.589Z",
       "actor": "owner@tim.demo",
       "role": "owner",
       "action": "workflow.retry_limit_reached",
       "resourceType": "workflow",
-      "resourceId": "wf-my46y7tj-msnw",
+      "resourceId": "wf-my47pqnd-q83e",
       "resourceName": "SMP04 Gate Test",
       "detail": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn.",
       "severity": "warning",
       "simulated": true
     },
     {
-      "id": "aud-my46y7wg-meau",
-      "timestamp": "2026-12-26T09:02:28.480Z",
+      "id": "aud-my47pqpm-8via",
+      "timestamp": "2026-12-26T09:23:52.570Z",
       "actor": "owner@tim.demo",
       "role": "owner",
       "action": "workflow.retry",
       "resourceType": "workflow",
-      "resourceId": "wf-my46y7tj-msnw",
+      "resourceId": "wf-my47pqnd-q83e",
       "resourceName": "SMP04 Gate Test",
-      "detail": "Thử lại lần 3/3 (idempotency: wf-my46y7tj-1f9a).",
+      "detail": "Thử lại lần 3/3 (idempotency: wf-my47pqnd-e34b).",
       "severity": "info",
       "simulated": true
     },
     {
-      "id": "aud-my46y7uv-sjfu",
-      "timestamp": "2026-12-26T09:02:28.423Z",
+      "id": "aud-my47pqp8-yhjd",
+      "timestamp": "2026-12-26T09:23:52.556Z",
       "actor": "owner@tim.demo",
       "role": "owner",
       "action": "workflow.retry",
       "resourceType": "workflow",
-      "resourceId": "wf-my46y7tj-msnw",
+      "resourceId": "wf-my47pqnd-q83e",
       "resourceName": "SMP04 Gate Test",
-      "detail": "Thử lại lần 2/3 (idempotency: wf-my46y7tj-1f9a).",
+      "detail": "Thử lại lần 2/3 (idempotency: wf-my47pqnd-e34b).",
       "severity": "info",
       "simulated": true
     },
     {
-      "id": "aud-my46y7uk-rzct",
-      "timestamp": "2026-12-26T09:02:28.412Z",
+      "id": "aud-my47pqow-xg57",
+      "timestamp": "2026-12-26T09:23:52.544Z",
       "actor": "owner@tim.demo",
       "role": "owner",
       "action": "workflow.retry",
       "resourceType": "workflow",
-      "resourceId": "wf-my46y7tj-msnw",
+      "resourceId": "wf-my47pqnd-q83e",
       "resourceName": "SMP04 Gate Test",
-      "detail": "Thử lại lần 1/3 (idempotency: wf-my46y7tj-1f9a).",
+      "detail": "Thử lại lần 1/3 (idempotency: wf-my47pqnd-e34b).",
       "severity": "info",
       "simulated": true
     },
     {
-      "id": "aud-my46y7ty-q5qw",
-      "timestamp": "2026-12-26T09:02:28.390Z",
+      "id": "aud-my47pqo9-h12s",
+      "timestamp": "2026-12-26T09:23:52.521Z",
       "actor": "owner@tim.demo",
       "role": "owner",
       "action": "workflow.advance",
       "resourceType": "workflow",
-      "resourceId": "wf-my46y7tj-msnw",
+      "resourceId": "wf-my47pqnd-q83e",
       "resourceName": "SMP04 Gate Test",
       "detail": "Dừng tại GATE 01 chờ phê duyệt con người.",
       "severity": "info",
@@ -9737,7 +9737,7 @@
   ],
   "durableWorkflows": [
     {
-      "id": "wf-my46y7tj-msnw",
+      "id": "wf-my47pqnd-q83e",
       "projectId": "prj-unapproved-test",
       "title": "SMP04 Gate Test",
       "pipeline": [
@@ -9753,39 +9753,39 @@
       "currentStep": 1,
       "status": "failed",
       "checkpointNote": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn.",
-      "idempotencyKey": "wf-my46y7tj-1f9a",
+      "idempotencyKey": "wf-my47pqnd-e34b",
       "retryCount": 3,
       "maxRetries": 3,
       "timeoutSec": 300,
       "logs": [
         {
-          "at": "2026-12-26T09:02:28.375Z",
+          "at": "2026-12-26T09:23:52.489Z",
           "message": "Khởi tạo quy trình \"SMP04 Gate Test\"."
         },
         {
-          "at": "2026-12-26T09:02:28.387Z",
+          "at": "2026-12-26T09:23:52.518Z",
           "message": "Tiến tới bước 2/8: GATE 01."
         },
         {
-          "at": "2026-12-26T09:02:28.409Z",
-          "message": "Thử lại lần 1/3 (idempotency: wf-my46y7tj-1f9a)."
+          "at": "2026-12-26T09:23:52.541Z",
+          "message": "Thử lại lần 1/3 (idempotency: wf-my47pqnd-e34b)."
         },
         {
-          "at": "2026-12-26T09:02:28.420Z",
-          "message": "Thử lại lần 2/3 (idempotency: wf-my46y7tj-1f9a)."
+          "at": "2026-12-26T09:23:52.552Z",
+          "message": "Thử lại lần 2/3 (idempotency: wf-my47pqnd-e34b)."
         },
         {
-          "at": "2026-12-26T09:02:28.477Z",
-          "message": "Thử lại lần 3/3 (idempotency: wf-my46y7tj-1f9a)."
+          "at": "2026-12-26T09:23:52.566Z",
+          "message": "Thử lại lần 3/3 (idempotency: wf-my47pqnd-e34b)."
         },
         {
-          "at": "2026-12-26T09:02:28.489Z",
+          "at": "2026-12-26T09:23:52.585Z",
           "message": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn."
         }
       ],
       "simulated": true,
       "createdBy": "owner@tim.demo",
-      "updatedAt": "2026-12-26T09:02:28.489Z"
+      "updatedAt": "2026-12-26T09:23:52.585Z"
     },
     {
       "id": "wf-1",

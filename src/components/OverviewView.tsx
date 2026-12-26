@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart,
   Bar,
@@ -18,8 +18,10 @@ import {
   FolderKanban,
   Unplug,
   Sparkles,
+  Activity,
 } from 'lucide-react';
 import type { HubStore, Lang, ModuleId, Project } from '../types.ts';
+import { fetchAdaptersStatus, type ExternalAdapterStatus } from '../api.ts';
 import {
   LIFECYCLE_LABELS,
   LIFECYCLE_ORDER,
@@ -46,6 +48,33 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onNewProject,
 }) => {
   const [quickIdea, setQuickIdea] = useState('');
+  const [adapters, setAdapters] = useState<ExternalAdapterStatus[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchAdaptersStatus()
+      .then((res) => {
+        if (active) setAdapters(res.adapters);
+      })
+      .catch(() => {
+        // Silent fallback on Overview if endpoint temporarily unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const adapterSummary = useMemo(() => {
+    const counts = { connected: 0, configured: 0, manual: 0, error: 0, missing: 0 };
+    for (const a of adapters) {
+      if (a.state === 'CONNECTED') counts.connected++;
+      else if (a.state === 'CONFIGURED') counts.configured++;
+      else if (a.state === 'MANUAL_HANDOFF') counts.manual++;
+      else if (a.state === 'ERROR') counts.error++;
+      else counts.missing++;
+    }
+    return counts;
+  }, [adapters]);
 
   const activeProjects = useMemo(
     () => store.projects.filter((p) => !p.isDeleted),
@@ -274,6 +303,42 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </p>
         </button>
       </section>
+
+      {/* Honest 6-State Adapter Summary Badge Strip */}
+      {adapters.length > 0 && (
+        <button
+          onClick={() => onNavigate('services')}
+          className="w-full text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:border-blue-400/60 dark:hover:border-blue-500/60 transition-colors cursor-pointer"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+            <span className="inline-flex items-center gap-1.5 font-sans font-semibold text-slate-900 dark:text-white mr-1">
+              <Activity className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
+              {tr(lang, 'Adapter thực tế:', 'Live Adapters:')}
+            </span>
+            <span className="rounded border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5">
+              CONNECTED {adapterSummary.connected}
+            </span>
+            <span className="rounded border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300 px-2 py-0.5">
+              CONFIGURED {adapterSummary.configured}
+            </span>
+            <span className="rounded border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5">
+              MANUAL_HANDOFF {adapterSummary.manual}
+            </span>
+            {adapterSummary.error > 0 && (
+              <span className="rounded border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300 px-2 py-0.5">
+                ERROR {adapterSummary.error}
+              </span>
+            )}
+            <span className="rounded border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 px-2 py-0.5">
+              NOT_CONFIGURED {adapterSummary.missing}
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-400 shrink-0">
+            {tr(lang, 'Mở & Probe', 'Inspect & Probe')}
+            <ArrowRight className="w-3 h-3" />
+          </span>
+        </button>
+      )}
 
       {/* Compact Analytics Row */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
