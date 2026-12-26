@@ -1978,6 +1978,38 @@ export const INITIAL_FACTORY_BLUEPRINTS: FactoryBlueprint[] = [
     createdBy: 'System Seed',
     createdAt: NOW,
   },
+  {
+    id: 'bp-seed-v3-roar-p11',
+    requestText: 'Khởi tạo luồng điều phối Social Media P11 cho ROAR Coffee kết nối Google Drive Cloud và SOCIVI Orchestrator (không auto-publish).',
+    title: 'ROAR Coffee P11 Social Media Orchestrator',
+    code: 'ROAR-P11',
+    summary: 'Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.',
+    market: 'Kênh truyền thông xã hội F&B nội địa (Facebook/Instagram/TikTok/Threads).',
+    customers: 'Đội ngũ nội dung ROAR Coffee, SOCIVI Operator và Owner phê duyệt.',
+    competitors: 'Công cụ lên lịch thủ công không gắn kiểm soát hạn mức và cổng duyệt.',
+    businessModel: 'Tối ưu nhịp đăng 2–5 slot/ngày giờ Việt Nam (ICT) trong hạn mức render Dot 150/ngày.',
+    positioning: 'TIM TECH HUB chỉ đóng vai trò Orchestrator — SOCIVI giữ toàn bộ logic sản xuất nội dung.',
+    features: [
+      'Đăng ký nguồn ROAR Social Media Cloud theo folderId cố định',
+      'Kiểm soát duplicate contentCode + revision (HTTP 409)',
+      'Chặn dry-run và render khi gói ở trạng thái HOLD (HTTP 409)',
+      'Bắt buộc GATE 01 revisionHash trước khi tạo SMP01 thực thi',
+    ],
+    businessArch: 'Drive ROAR → Dry-run Contract → GATE 01 Owner Review → SOCIVI Handoff → Evidence Verify.',
+    techArch: 'TypeScript + Express + React + V3 Drive Registry + SOCIVI Orchestrator Contract (Dry-run only).',
+    uiUxPlan: 'Bảng điều phối quota, thẻ gói nội dung theo trạng thái HOLD/READY/LOCKED và xem hợp đồng JSON.',
+    roadmap: ['Bước 1: Owner duyệt GATE 01', 'Bước 2: Ánh xạ Drive OAuth', 'Bước 3: Kết nối SOCIVI API', 'Bước 4: Dry-run & nghiệm thu bằng chứng'],
+    estimatedCostUsd: 0,
+    risks: ['Trùng contentCode + revision nếu thiếu khóa', 'Không kích hoạt auto-publish thật trước khi OAuth hoàn tất'],
+    acceptanceCriteria: ['Promote giữ nguyên GATE 01 pending', 'Không auto-complete khi thiếu evidenceUrl HTTPS', 'Chi phí iteration ghi NOT_AVAILABLE khi chưa có telemetry thật'],
+    recommendedServices: ['github', 'vercel'],
+    recommendedStack: ['TypeScript', 'React', 'Express'],
+    status: 'awaiting_gate01',
+    linkedProjectId: null,
+    modelUsed: 'seed-blueprint',
+    createdBy: 'System Seed',
+    createdAt: NOW,
+  },
 ];
 
 export const INITIAL_FACTORY_AGENTS: FactoryAgent[] = [
@@ -2383,7 +2415,7 @@ export function createSeedStore(): HubStore {
     meta: {
       initializedAt: NOW,
       mode: 'experience_demo',
-      schemaVersion: '2.2.0',
+      schemaVersion: '3.0.0',
     },
   };
   return ensureMasterPortfolio(base, buildDefaultReadiness);

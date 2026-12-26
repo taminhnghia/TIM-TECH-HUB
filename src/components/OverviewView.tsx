@@ -21,7 +21,7 @@ import {
   Activity,
 } from 'lucide-react';
 import type { HubStore, Lang, ModuleId, Project } from '../types.ts';
-import { fetchAdaptersStatus, type ExternalAdapterStatus } from '../api.ts';
+import { apiRequest, fetchAdaptersStatus, type ExternalAdapterStatus } from '../api.ts';
 import {
   LIFECYCLE_LABELS,
   LIFECYCLE_ORDER,
@@ -49,6 +49,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 }) => {
   const [quickIdea, setQuickIdea] = useState('');
   const [adapters, setAdapters] = useState<ExternalAdapterStatus[]>([]);
+  const [v3Summary, setV3Summary] = useState<{
+    buckets: {
+      running: number;
+      needsApproval: number;
+      failedOrBlocked: number;
+      manualHandoff: number;
+      verifiedOrCompleted: number;
+    };
+    metrics: { status: string; note: string };
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -58,6 +68,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       })
       .catch(() => {
         // Silent fallback on Overview if endpoint temporarily unavailable
+      });
+    apiRequest<{
+      buckets: {
+        running: number;
+        needsApproval: number;
+        failedOrBlocked: number;
+        manualHandoff: number;
+        verifiedOrCompleted: number;
+      };
+      metrics: { status: string; note: string };
+    }>('/api/v3/customer-zero/summary')
+      .then((res) => {
+        if (active) setV3Summary(res);
+      })
+      .catch(() => {
+        // Silent fallback
       });
     return () => {
       active = false;
@@ -185,8 +211,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-white">
                   {tr(
                     lang,
-                    'TIM TECH HUB V2.2.0 · AI Software Factory',
-                    'TIM TECH HUB V2.2.0 · AI Software Factory'
+                    'TIM TECH HUB V3.0 · Customer Zero',
+                    'TIM TECH HUB V3.0 · Customer Zero'
                   )}
                 </h1>
               </div>
@@ -198,6 +224,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               >
                 <Plus className="w-3.5 h-3.5" />
                 {tr(lang, 'Dự án mới', 'New Project')}
+              </button>
+              <button
+                onClick={() => onNavigate('drive_registry')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {tr(lang, 'Kho Drive', 'Drive Registry')}
               </button>
               <button
                 onClick={() => onNavigate('wizard')}
@@ -219,8 +251,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 onChange={(e) => setQuickIdea(e.target.value)}
                 placeholder={tr(
                   lang,
-                  'One Command: nhập ý tưởng dự án để AI lập Blueprint & trình GATE 01...',
-                  'One Command: enter a project idea for AI Blueprint & GATE 01 review...'
+                  'Bạn muốn xây dựng/vận hành dự án gì? Nhập yêu cầu để tạo Blueprint & trình GATE 01...',
+                  'What project do you want to build or operate? Enter a command for Blueprint & GATE 01...'
                 )}
                 className="w-full rounded-lg border border-white/20 bg-white/10 pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:border-blue-300 focus:bg-white/15"
               />
@@ -233,8 +265,70 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {tr(lang, 'Khởi chạy Factory', 'Launch Factory')}
             </button>
           </form>
+
+          {/* V3.0 Customer Zero 5-Pillar Navigation Strip */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+            {(
+              [
+                { id: 'overview', vi: 'Tổng quan', en: 'Overview' },
+                { id: 'projects', vi: 'Dự án', en: 'Projects' },
+                { id: 'workflows', vi: 'Công việc AI', en: 'AI Work' },
+                { id: 'socivi', vi: 'Nội dung & truyền thông', en: 'Content & Social' },
+                { id: 'security', vi: 'Cấu hình quản trị', en: 'Governance' },
+              ] as Array<{ id: ModuleId; vi: string; en: string }>
+            ).map((pillar) => (
+              <button
+                key={pillar.id}
+                onClick={() => onNavigate(pillar.id)}
+                className="rounded-md border border-white/15 bg-white/10 hover:bg-white/20 px-2.5 py-1 text-white/95 font-medium transition-colors cursor-pointer"
+              >
+                {tr(lang, pillar.vi, pillar.en)}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
+
+      {/* V3.0 Real Computed Workflow Buckets (Zero fabricated KPIs) */}
+      {v3Summary && (
+        <section className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+          <button
+            onClick={() => onNavigate('workflows')}
+            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 hover:border-blue-400/60 cursor-pointer"
+          >
+            <span className="text-[10px] text-slate-500 block">{tr(lang, 'Đang chạy', 'Running')}</span>
+            <span className="text-lg font-semibold tabular-nums text-blue-700 dark:text-blue-400">{v3Summary.buckets.running}</span>
+          </button>
+          <button
+            onClick={() => onNavigate('approvals')}
+            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 hover:border-amber-400/60 cursor-pointer"
+          >
+            <span className="text-[10px] text-slate-500 block">{tr(lang, 'Chờ quyết định', 'Needs Approval')}</span>
+            <span className="text-lg font-semibold tabular-nums text-amber-700 dark:text-amber-400">{v3Summary.buckets.needsApproval}</span>
+          </button>
+          <button
+            onClick={() => onNavigate('workflows')}
+            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 hover:border-slate-400/60 cursor-pointer"
+          >
+            <span className="text-[10px] text-slate-500 block">{tr(lang, 'Bàn giao thủ công', 'Manual Handoff')}</span>
+            <span className="text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{v3Summary.buckets.manualHandoff}</span>
+          </button>
+          <button
+            onClick={() => onNavigate('workflows')}
+            className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 hover:border-rose-400/60 cursor-pointer"
+          >
+            <span className="text-[10px] text-slate-500 block">{tr(lang, 'Lỗi / Bị chặn', 'Failed / Blocked')}</span>
+            <span className="text-lg font-semibold tabular-nums text-rose-700 dark:text-rose-400">{v3Summary.buckets.failedOrBlocked}</span>
+          </button>
+          <button
+            onClick={() => onNavigate('workflows')}
+            className="col-span-2 sm:col-span-1 text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 hover:border-emerald-400/60 cursor-pointer"
+          >
+            <span className="text-[10px] text-slate-500 block">{tr(lang, 'Đã xác minh', 'Verified')}</span>
+            <span className="text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{v3Summary.buckets.verifiedOrCompleted}</span>
+          </button>
+        </section>
+      )}
 
       {/* Compact Primary KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">

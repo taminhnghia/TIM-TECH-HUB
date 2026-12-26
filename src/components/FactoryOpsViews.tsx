@@ -268,7 +268,11 @@ export const DurableWorkflowsView: React.FC<CommonProps> = ({
       await onRefresh();
       onNotify(tr(lang, `Đã thực hiện "${action}" và lưu checkpoint.`, `Executed "${action}" with checkpoint saved.`));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.code === 'GATE_APPROVAL_REQUIRED') {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        (err.code === 'GATE_APPROVAL_REQUIRED' || err.code === 'STALE_GATE_APPROVAL')
+      ) {
         const wf = store.durableWorkflows.find((w) => w.id === id);
         const gateStep = typeof err.data.gateStep === 'string' ? err.data.gateStep : 'GATE';
         if (wf) {
@@ -366,13 +370,17 @@ export const DurableWorkflowsView: React.FC<CommonProps> = ({
           <div key={wf.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500">
                   <Workflow className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                   <span>{wf.idempotencyKey}</span>
                   <span>·</span>
+                  <span>rev {wf.revision || 1}{wf.revisionHash ? ` (${wf.revisionHash})` : ''}</span>
+                  <span>·</span>
                   <span>retry {wf.retryCount}/{wf.maxRetries}</span>
                   <span>·</span>
-                  <span className="font-semibold text-slate-900 dark:text-white uppercase">{wf.status}</span>
+                  <span className="font-semibold text-slate-900 dark:text-white uppercase">
+                    {wf.v3State || wf.status}
+                  </span>
                 </div>
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white mt-1">{wf.title}</h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{wf.checkpointNote}</p>

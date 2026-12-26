@@ -54,6 +54,12 @@ import {
   INITIAL_IMPROVEMENTS,
 } from './src/seedData.ts';
 import { ensureMasterPortfolio, INITIAL_DISCOVERY_SYNC, INITIAL_PROJECT_GROUPS } from './src/portfolioSeed.ts';
+import {
+  V3_INITIAL_DRIVE_REGISTRY,
+  V3_INITIAL_SOCIVI_PACKAGES,
+  V3_LOGICAL_DRIVE_FOLDERS,
+  V3_SOCIVI_QUOTA_POLICY,
+} from './src/v3Data.ts';
 import type {
   AiTask,
   ApprovalGateItem,
@@ -63,6 +69,7 @@ import type {
   BatchDevelopmentPlan,
   DeploymentRecord,
   DomainRecord,
+  DriveRegistryEntry,
   DurableWorkflow,
   EnvVarEntry,
   FactoryBlueprint,
@@ -85,6 +92,7 @@ import type {
   ServiceAccountProfile,
   ServiceDiscoveryResult,
   SetupAcceptanceReport,
+  SociviPackage,
   TestCategory,
   TestRun,
 } from './src/types.ts';
@@ -92,8 +100,12 @@ import type {
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
-const SCHEMA_VERSION = '2.2.0';
+const SCHEMA_VERSION = '3.0.0';
 const storageAdapter = createStorageAdapter();
+
+function computeRevisionHash(payload: unknown): string {
+  return `sha256:${crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16)}`;
+}
 
 const SMP03_WORKFLOW_STATES = [
   'CREATED',
@@ -2679,20 +2691,51 @@ export function createApp() {
     bp.linkedProjectId = project.id;
     bp.status = 'promoted';
 
-    // Link existing GATE 01 to project
-    for (const g of store.approvalGates) {
-      if (g.blueprintId === bp.id) {
-        g.projectId = project.id;
-        if (g.status === 'pending') {
-          g.status = 'approved';
-          g.decidedBy = actor;
-          g.decidedAt = now;
-          g.decisionNote = 'Chấp thuận tạo hồ sơ Project 360.';
-        }
-      }
+    // V3.0 P0 FIX: Promoting creates Project 360 + SMP01 + workflow starting at GATE 01 checkpoint.
+    // NEVER auto-approve GATE_01 during promote! Human Owner must explicitly approve this exact revisionHash.
+    const revisionHash = computeRevisionHash({
+      id: bp.id,
+      code: bp.code,
+      title: bp.title,
+      summary: bp.summary,
+      features: bp.features,
+      techArch: bp.techArch,
+      acceptanceCriteria: bp.acceptanceCriteria,
+    });
+    const wfId = makeId('wf');
+
+    let linkedGate = store.approvalGates.find((g) => g.blueprintId === bp.id && g.gateCode === 'GATE_01');
+    if (linkedGate) {
+      linkedGate.projectId = project.id;
+      linkedGate.workflowId = wfId;
+      linkedGate.revision = 1;
+      linkedGate.revisionHash = revisionHash;
+      // Preserve explicit pending/rejected state — never auto-approve on promote.
+    } else {
+      linkedGate = {
+        id: makeId('gate'),
+        gateCode: 'GATE_01',
+        projectId: project.id,
+        blueprintId: bp.id,
+        workflowId: wfId,
+        revision: 1,
+        revisionHash,
+        title: `GATE 01 – Phê duyệt phạm vi ${bp.code}`,
+        scopeSummary: bp.summary,
+        ownerOnly: true,
+        status: 'pending',
+        checklist: [
+          'Xác nhận mục tiêu, thị trường & tiêu chí nghiệm thu',
+          'Không trùng lặp repository/Drive folder hiện có',
+          'Chấp thuận tạo SMP01 cho revision này',
+        ],
+        requestedBy: actor,
+        requestedAt: now,
+      };
+      store.approvalGates.unshift(linkedGate);
     }
 
-    // Seed SMP01 prompt version
+    // Seed SMP01 prompt version (draft — awaits GATE 01 approval before execution)
     const smp: GeneratedPromptVersion = {
       id: makeId('pv'),
       projectId: project.id,
@@ -2704,7 +2747,7 @@ export function createApp() {
       technicalRequirements: [bp.techArch, ...bp.recommendedStack],
       acceptanceCriteria: bp.acceptanceCriteria,
       preservationConstraints: ['Không kích hoạt thanh toán thật trước GATE 04', 'Không lưu plaintext secret trong mã nguồn hoặc Knowledge Base'],
-      content: `# ${bp.title} — SMP01\n\n## Mục tiêu\n${bp.summary}\n\n## Phạm vi tính năng\n${bp.features.map((f) => `- ${f}`).join('\n')}\n\n## Kiến trúc kỹ thuật\n${bp.techArch}\n\n## Tiêu chí nghiệm thu\n${bp.acceptanceCriteria.map((c) => `- ${c}`).join('\n')}`,
+      content: `# ${bp.title} — SMP01\n\n## Revision Hash\n${revisionHash}\n\n## Mục tiêu\n${bp.summary}\n\n## Phạm vi tính năng\n${bp.features.map((f) => `- ${f}`).join('\n')}\n\n## Kiến trúc kỹ thuật\n${bp.techArch}\n\n## Tiêu chí nghiệm thu\n${bp.acceptanceCriteria.map((c) => `- ${c}`).join('\n')}`,
       approved: false,
       modelUsed: bp.modelUsed,
       createdBy: actor,
@@ -2712,9 +2755,9 @@ export function createApp() {
     };
     store.promptVersions.unshift(smp);
 
-    // Create durable workflow
+    // Create durable workflow paused at GATE 01 (step 1) awaiting explicit Owner approval
     const wf: DurableWorkflow = {
-      id: makeId('wf'),
+      id: wfId,
       projectId: project.id,
       title: `One Command Pipeline: ${bp.title}`,
       pipeline: [
@@ -2727,18 +2770,24 @@ export function createApp() {
         'GATE 03 – Services & Cost',
         'GATE 04 – Production Go Live',
       ],
-      currentStep: 2,
-      status: 'queued',
-      checkpointNote: 'Đã duyệt GATE 01 và khởi tạo SMP01 — sẵn sàng chuyển sang phát triển dev branch.',
-      idempotencyKey: `wf-${bp.code.toLowerCase()}-${Date.now().toString(36)}`,
+      currentStep: 1,
+      status: 'checkpoint',
+      v3State: 'NEEDS_APPROVAL',
+      revision: 1,
+      revisionHash,
+      worker: 'manual_handoff',
+      inputHash: revisionHash,
+      evidenceUrl: null,
+      checkpointNote: `Đã tạo Project 360 & bản nháp SMP01. Dừng bắt buộc tại GATE 01 chờ Chủ sở hữu (Owner) duyệt revision ${revisionHash}.`,
+      idempotencyKey: `wf-${bp.code.toLowerCase()}-r1-${revisionHash.slice(7, 13)}`,
       retryCount: 0,
       maxRetries: 3,
       timeoutSec: 300,
       logs: [
-        { at: now, message: `Tạo dự án ${project.code} từ Blueprint ${bp.id}.` },
-        { at: now, message: 'Khởi tạo SMP01 tự động và gắn vào Knowledge Base.' },
+        { at: now, message: `Tạo dự án ${project.code} từ Blueprint ${bp.id} (rev 1 · ${revisionHash}).` },
+        { at: now, message: 'KHÔNG tự duyệt GATE 01 khi promote — chờ Owner phê duyệt chính thức.' },
       ],
-      simulated: true,
+      simulated: false,
       createdBy: actor,
       updatedAt: now,
     };
@@ -2751,11 +2800,11 @@ export function createApp() {
       resourceType: 'factory',
       resourceId: project.id,
       resourceName: project.name,
-      detail: `Chuyển Blueprint ${bp.code} thành Project 360, sinh SMP01 và Durable Workflow.`,
+      detail: `Chuyển Blueprint ${bp.code} thành Project 360 (rev 1 · ${revisionHash}); GATE 01 giữ trạng thái "${linkedGate.status}" chờ Owner duyệt.`,
       severity: 'info',
     });
     saveStore(store);
-    res.status(201).json({ project, prompt: smp, workflow: wf });
+    res.status(201).json({ project, prompt: smp, workflow: wf, gate: linkedGate });
   });
 
   // TH67-69: Multi-Agent Control Center
@@ -3023,10 +3072,16 @@ export function createApp() {
       res.status(409).json({ error: run.stopReason, run });
       return;
     }
-    const estCost = 2.4;
-    if (run.spentUsd + estCost > run.budgetCapUsd) {
+    // V3.0 P0 FIX: Never fabricate fixed cost ($2.40) or tokens (79200).
+    // Only accept real telemetry when explicitly provided; otherwise record honest NOT_AVAILABLE.
+    const actualCostRaw = req.body?.actualCostUsd;
+    const actualTokensRaw = req.body?.actualTokens;
+    const hasActualCost = typeof actualCostRaw === 'number' && Number.isFinite(actualCostRaw) && actualCostRaw >= 0;
+    const hasActualTokens = typeof actualTokensRaw === 'number' && Number.isFinite(actualTokensRaw) && actualTokensRaw >= 0;
+
+    if (hasActualCost && run.spentUsd + actualCostRaw > run.budgetCapUsd) {
       run.status = 'stopped_budget';
-      run.stopReason = `Tự động dừng: vòng tiếp theo ($${estCost}) vượt trần ngân sách $${run.budgetCapUsd}.`;
+      run.stopReason = `Tự động dừng: chi phí thực ($${actualCostRaw}) vượt trần ngân sách $${run.budgetCapUsd}.`;
       run.updatedAt = new Date().toISOString();
       saveStore(store);
       res.status(429).json({ error: run.stopReason, run });
@@ -3036,20 +3091,23 @@ export function createApp() {
     const nextRound = run.currentRound + 1;
     const now = new Date().toISOString();
     run.currentRound = nextRound;
-    run.spentUsd = Number((run.spentUsd + estCost).toFixed(2));
+    if (hasActualCost) {
+      run.spentUsd = Number((run.spentUsd + actualCostRaw).toFixed(4));
+    }
     run.rounds.push({
       round: nextRound,
-      stageSummary: 'PROMPT → DEV SPEC → BUILD → PREVIEW → REVIEW → TEST (Mô phỏng)',
+      stageSummary: 'PROMPT → MANUAL/DEV HANDOFF → PREVIEW → REVIEW → TEST',
       requirementsDiff: nextRound >= run.maxRounds
-        ? 'Đã hoàn tất đối chiếu các tiêu chí chính trên Preview mô phỏng; chờ Gate 02.'
-        : `Vòng ${nextRound}: đã bổ sung xử lý lỗi vòng trước, còn lại hạng mục tối ưu hiệu năng.`,
+        ? 'Đã chạm giới hạn vòng lặp — cần bằng chứng kiểm thử thật trước khi trình GATE 02.'
+        : `Vòng ${nextRound}: tạo gói SMP tiếp theo; chưa có telemetry chi phí thực từ worker.`,
       missingFeatures: nextRound >= run.maxRounds ? [] : ['Xác minh tải đồng thời trên Staging thật'],
-      errorsFound: nextRound >= run.maxRounds ? [] : ['Thiếu test tích hợp cho nhánh timeout webhook'],
+      errorsFound: nextRound >= run.maxRounds ? [] : ['Cần bằng chứng CI & Playwright E2E trên URL Preview thật'],
       securityNotes: ['Chưa phát hiện plaintext secret', 'Chặn push trực tiếp lên Production'],
-      perfNotes: ['Đề xuất tách bundle biểu đồ để giảm kích thước tải đầu'],
-      upgradePrompt: `SMP0${nextRound + 1}: Hoàn thiện tiêu chí vòng ${nextRound}, giữ nguyên tính năng đã nghiệm thu và trình GATE 02.`,
-      costUsd: estCost,
-      tokens: 79200,
+      perfNotes: ['Chưa có đo lường performance thực (NOT_AVAILABLE)'],
+      upgradePrompt: `SMP0${nextRound + 1}: Hoàn thiện tiêu chí vòng ${nextRound}, giữ nguyên tính năng đã nghiệm thu và đính kèm bằng chứng trước GATE 02.`,
+      costUsd: hasActualCost ? actualCostRaw : null,
+      tokens: hasActualTokens ? Math.round(actualTokensRaw) : null,
+      costStatus: hasActualCost || hasActualTokens ? 'ACTUAL' : 'NOT_AVAILABLE',
       at: now,
     });
     run.status = nextRound >= run.maxRounds ? 'awaiting_approval' : 'ready';
@@ -3065,24 +3123,64 @@ export function createApp() {
       resourceType: 'factory',
       resourceId: run.id,
       resourceName: run.title,
-      detail: `Chạy vòng mô phỏng ${nextRound}/${run.maxRounds} (chi phí $${run.spentUsd}/$${run.budgetCapUsd}).`,
+      detail: `Chạy vòng ${nextRound}/${run.maxRounds} (costStatus: ${hasActualCost ? 'ACTUAL' : 'NOT_AVAILABLE'}).`,
       severity: 'info',
-      simulated: true,
+      simulated: false,
     });
     saveStore(store);
     res.json(run);
   });
 
-  // TH84-87: Durable Workflow Engine (async persisted + strict GATE & retry enforcement)
-  const isGateApprovedForStep = (wf: DurableWorkflow, stepName: string): boolean => {
+  // TH84-87: V3.0 Durable Workflow Engine (revision/hash/workflow/human-bound immutable gates & evidence verification)
+  const checkGateApproval = (
+    wf: DurableWorkflow,
+    stepName: string
+  ): { ok: boolean; code?: string; reason?: string } => {
     const match = stepName.match(/GATE[\s_-]*(0[1-4])/i);
-    if (!match) return true;
+    if (!match) return { ok: true };
     const gateCode = `GATE_${match[1]}`;
-    const candidates = store.approvalGates.filter(
-      (g) => g.gateCode === gateCode && (!wf.projectId || g.projectId === wf.projectId)
+    const candidates = store.approvalGates.filter((g) => g.gateCode === gateCode);
+    const matchingProject = candidates.filter((g) =>
+      wf.projectId ? g.projectId === wf.projectId : !g.projectId
     );
-    if (candidates.length === 0) return false;
-    return candidates.some((g) => g.status === 'approved');
+    if (matchingProject.length === 0) {
+      return {
+        ok: false,
+        code: 'GATE_APPROVAL_REQUIRED',
+        reason: `Chưa có bản ghi ${gateCode} gắn với dự án này.`,
+      };
+    }
+
+    const approved = matchingProject.filter(
+      (g) =>
+        g.status === 'approved' &&
+        Boolean(g.decidedBy) &&
+        !String(g.decidedBy || '').startsWith('ai_agent') &&
+        !String(g.decidedBy || '').startsWith('agt-')
+    );
+    if (approved.length === 0) {
+      return {
+        ok: false,
+        code: 'GATE_APPROVAL_REQUIRED',
+        reason: `Cổng ${gateCode} chưa được con người phê duyệt (approved).`,
+      };
+    }
+
+    // Bind strictly to workflowId (when specified) and revision / revisionHash
+    const exactMatch = approved.find((g) => {
+      if (g.workflowId && g.workflowId !== wf.id) return false;
+      if (wf.revision !== undefined && g.revision !== undefined && g.revision !== wf.revision) return false;
+      if (wf.revisionHash && g.revisionHash && g.revisionHash !== wf.revisionHash) return false;
+      return true;
+    });
+    if (!exactMatch) {
+      return {
+        ok: false,
+        code: 'STALE_GATE_APPROVAL',
+        reason: `Phê duyệt ${gateCode} cũ không khớp với workflow (${wf.id}) hoặc revision hiện tại (${wf.revisionHash || wf.revision}). Cần duyệt lại revision mới.`,
+      };
+    }
+    return { ok: true };
   };
 
   app.post('/api/factory/workflows', async (req: Request, res: Response) => {
@@ -3098,6 +3196,7 @@ export function createApp() {
     }
     const previousSnapshot = structuredClone(store);
     const now = new Date().toISOString();
+    const revisionHash = computeRevisionHash({ title, projectId: req.body?.projectId || null, rev: 1 });
     const wf: DurableWorkflow = {
       id: makeId('wf'),
       projectId: req.body?.projectId || null,
@@ -3105,13 +3204,19 @@ export function createApp() {
       pipeline: ['Requirements', 'GATE 01', 'Prompt Engine', 'Dev Build', 'Preview Test', 'GATE 02', 'GATE 03', 'GATE 04'],
       currentStep: 0,
       status: 'queued',
-      checkpointNote: 'Mới đưa vào hàng đợi bền vững.',
+      v3State: 'WAITING',
+      revision: 1,
+      revisionHash,
+      worker: 'manual_handoff',
+      inputHash: revisionHash,
+      evidenceUrl: null,
+      checkpointNote: `Khởi tạo rev 1 (${revisionHash}) — đang chờ bước kiểm tra đầu vào.`,
       idempotencyKey: `wf-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
       retryCount: 0,
       maxRetries: 3,
       timeoutSec: 300,
-      logs: [{ at: now, message: `Khởi tạo quy trình "${title}".` }],
-      simulated: true,
+      logs: [{ at: now, message: `Khởi tạo quy trình "${title}" (rev 1 · ${revisionHash}).` }],
+      simulated: false,
       createdBy: actor,
       updatedAt: now,
     };
@@ -3128,15 +3233,16 @@ export function createApp() {
       res.status(404).json({ error: 'Không tìm thấy quy trình.' });
       return;
     }
-    const action = req.body?.action as 'advance' | 'pause' | 'resume' | 'retry' | 'cancel' | 'recover';
+    const action = req.body?.action as 'advance' | 'pause' | 'resume' | 'retry' | 'cancel' | 'recover' | 'verify';
     const currentStepName = wf.pipeline[wf.currentStep] || '';
     const now = new Date().toISOString();
 
-    if ((action === 'advance' || action === 'resume') && currentStepName.includes('GATE')) {
-      if (!isGateApprovedForStep(wf, currentStepName)) {
+    if ((action === 'advance' || action === 'resume' || action === 'verify') && currentStepName.includes('GATE')) {
+      const check = checkGateApproval(wf, currentStepName);
+      if (!check.ok) {
         res.status(409).json({
-          error: `Không thể vượt qua ${currentStepName} khi chưa có phê duyệt hợp lệ của con người (approved).`,
-          code: 'GATE_APPROVAL_REQUIRED',
+          error: check.reason || `Không thể vượt qua ${currentStepName} khi chưa có phê duyệt hợp lệ.`,
+          code: check.code || 'GATE_APPROVAL_REQUIRED',
           gateStep: currentStepName,
         });
         return;
@@ -3146,6 +3252,7 @@ export function createApp() {
     if (action === 'retry' && wf.retryCount >= wf.maxRetries) {
       const previousSnapshot = structuredClone(store);
       wf.status = 'failed';
+      wf.v3State = 'FAILED';
       wf.checkpointNote = `Đã chạm giới hạn thử lại (${wf.retryCount}/${wf.maxRetries}). Dừng an toàn.`;
       wf.logs.push({ at: now, message: wf.checkpointNote });
       wf.updatedAt = now;
@@ -3158,7 +3265,7 @@ export function createApp() {
         resourceName: wf.title,
         detail: wf.checkpointNote,
         severity: 'warning',
-        simulated: true,
+        simulated: false,
       });
       const persisted = await persistOrRespond(req, res, previousSnapshot);
       if (!persisted) return;
@@ -3170,6 +3277,55 @@ export function createApp() {
       return;
     }
 
+    if (action === 'verify') {
+      const evidenceUrl = String(req.body?.evidenceUrl || '').trim();
+      if (!evidenceUrl || !isSafeHttpsUrl(evidenceUrl)) {
+        res.status(400).json({
+          error: 'Bắt buộc cung cấp đường dẫn bằng chứng HTTPS hợp lệ (CI run / PR / Preview URL) trước khi đánh dấu VERIFIED.',
+          code: 'EVIDENCE_URL_REQUIRED',
+        });
+        return;
+      }
+      // All mandatory gates up to currentStep must have valid revision-bound approvals
+      for (let i = 0; i <= wf.currentStep; i++) {
+        const s = wf.pipeline[i] || '';
+        if (s.includes('GATE')) {
+          const gCheck = checkGateApproval(wf, s);
+          if (!gCheck.ok) {
+            res.status(409).json({
+              error: gCheck.reason,
+              code: gCheck.code,
+              gateStep: s,
+            });
+            return;
+          }
+        }
+      }
+      const previousSnapshot = structuredClone(store);
+      wf.evidenceUrl = evidenceUrl;
+      wf.outputHash = computeRevisionHash({ wfId: wf.id, rev: wf.revision || 1, evidenceUrl, at: now });
+      wf.status = wf.currentStep >= wf.pipeline.length - 1 ? 'completed' : 'verified';
+      wf.v3State = wf.currentStep >= wf.pipeline.length - 1 ? 'COMPLETED' : 'VERIFIED';
+      wf.checkpointNote = `Đã xác minh bằng chứng HTTPS (${evidenceUrl}) bởi ${actor}.`;
+      wf.logs.push({ at: now, message: wf.checkpointNote });
+      wf.updatedAt = now;
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'workflow.verified',
+        resourceType: 'workflow',
+        resourceId: wf.id,
+        resourceName: wf.title,
+        detail: `${wf.checkpointNote} (outputHash: ${wf.outputHash})`,
+        severity: 'info',
+        simulated: false,
+      });
+      const persisted = await persistOrRespond(req, res, previousSnapshot);
+      if (!persisted) return;
+      res.json(wf);
+      return;
+    }
+
     const previousSnapshot = structuredClone(store);
 
     if (action === 'advance') {
@@ -3178,36 +3334,49 @@ export function createApp() {
         const stepName = wf.pipeline[wf.currentStep];
         if (stepName.includes('GATE')) {
           wf.status = 'checkpoint';
-          wf.checkpointNote = `Dừng tại ${stepName} chờ phê duyệt con người.`;
+          wf.v3State = 'NEEDS_APPROVAL';
+          wf.checkpointNote = `Dừng bắt buộc tại ${stepName} chờ con người phê duyệt revision ${wf.revisionHash || wf.revision || 1}.`;
+        } else if (stepName.toLowerCase().includes('handoff') || stepName.toLowerCase().includes('coding')) {
+          wf.status = 'checkpoint';
+          wf.v3State = 'MANUAL_HANDOFF';
+          wf.checkpointNote = `Đang chờ bàn giao thủ công (MANUAL_HANDOFF) tại bước ${stepName}.`;
         } else {
           wf.status = 'running';
-          wf.checkpointNote = `Đang ở bước ${stepName} (mô phỏng).`;
+          wf.v3State = 'RUNNING';
+          wf.checkpointNote = `Đang xử lý bước ${stepName} (cần bằng chứng kiểm chứng trước khi VERIFIED).`;
         }
-        wf.logs.push({ at: now, message: `Tiến tới bước ${wf.currentStep + 1}/${wf.pipeline.length}: ${stepName}.` });
+        wf.logs.push({ at: now, message: `Chuyển tới bước ${wf.currentStep + 1}/${wf.pipeline.length}: ${stepName} (${wf.v3State}).` });
       } else {
-        wf.status = 'completed';
-        wf.checkpointNote = 'Hoàn tất toàn bộ pipeline mô phỏng.';
-        wf.logs.push({ at: now, message: 'Pipeline hoàn tất (mô phỏng).' });
+        // V3.0 P0 FIX: Reaching the final step NEVER automatically sets status='completed'!
+        wf.status = 'awaiting_verification';
+        wf.v3State = 'WAITING';
+        wf.checkpointNote = 'Đã tới bước cuối — CHƯA hoàn tất cho tới khi đính kèm bằng chứng HTTPS (CI/Preview URL) và xác minh.';
+        wf.logs.push({ at: now, message: 'Đang chờ bằng chứng xác minh cuối cùng (awaiting_verification).' });
       }
     } else if (action === 'pause') {
       wf.status = 'paused';
+      wf.v3State = 'PAUSED';
       wf.checkpointNote = 'Đã tạm dừng an toàn theo yêu cầu.';
       wf.logs.push({ at: now, message: `Tạm dừng bởi ${actor}.` });
     } else if (action === 'resume') {
       wf.status = 'running';
+      wf.v3State = 'RUNNING';
       wf.checkpointNote = `Tiếp tục từ bước ${wf.currentStep + 1}: ${wf.pipeline[wf.currentStep]}.`;
       wf.logs.push({ at: now, message: `Tiếp tục chạy từ checkpoint bởi ${actor}.` });
     } else if (action === 'retry') {
       wf.retryCount = wf.retryCount + 1;
       wf.status = 'running';
+      wf.v3State = 'RUNNING';
       wf.checkpointNote = `Thử lại lần ${wf.retryCount}/${wf.maxRetries} (idempotency: ${wf.idempotencyKey}).`;
       wf.logs.push({ at: now, message: wf.checkpointNote });
     } else if (action === 'cancel') {
       wf.status = 'cancelled';
+      wf.v3State = 'CANCELLED';
       wf.checkpointNote = 'Đã hủy quy trình.';
       wf.logs.push({ at: now, message: `Hủy quy trình bởi ${actor}.` });
     } else if (action === 'recover') {
       wf.status = 'checkpoint';
+      wf.v3State = 'WAITING';
       wf.checkpointNote = `Khôi phục trạng thái bền vững tại bước ${wf.currentStep + 1}.`;
       wf.logs.push({ at: now, message: 'Khôi phục checkpoint thành công sau gián đoạn.' });
     }
@@ -3221,19 +3390,26 @@ export function createApp() {
       resourceName: wf.title,
       detail: wf.checkpointNote,
       severity: action === 'cancel' ? 'warning' : 'info',
-      simulated: true,
+      simulated: false,
     });
     const persisted = await persistOrRespond(req, res, previousSnapshot);
     if (!persisted) return;
     res.json(wf);
   });
 
-  // TH88-91: 4-Gate Human Approval Gateway (async persisted + zero AI self-approval)
+  // TH88-91: 4-Gate Human Approval Gateway (async persisted, immutable approvals, zero AI self-approval)
   app.post('/api/factory/gates/:id/decide', async (req: Request, res: Response) => {
     const { actor, role } = getActor(req);
     const gate = store.approvalGates.find((g) => g.id === req.params.id);
     if (!gate) {
       res.status(404).json({ error: 'Không tìm thấy cổng phê duyệt.' });
+      return;
+    }
+    if (gate.status === 'approved' && gate.immutableApproved) {
+      res.status(409).json({
+        error: `Phê duyệt ${gate.gateCode} trên revision ${gate.revisionHash || gate.revision || 1} là bất biến (immutable). Hãy tạo revision mới nếu cần thay đổi.`,
+        code: 'IMMUTABLE_APPROVAL',
+      });
       return;
     }
     const decision = req.body?.decision as GateDecisionStatus;
@@ -3263,6 +3439,9 @@ export function createApp() {
     gate.decidedBy = actor;
     gate.decidedAt = new Date().toISOString();
     gate.decisionNote = note;
+    if (decision === 'approved') {
+      gate.immutableApproved = true;
+    }
 
     // Sync linked release if GATE 04 approved
     if (gate.gateCode === 'GATE_04' && gate.projectId && decision === 'approved') {
@@ -4135,6 +4314,218 @@ export function createApp() {
     const persisted = await persistOrRespond(req, res, previousSnapshot);
     if (!persisted) return;
     res.json(sanitizeStoreForClient(store));
+  });
+
+  // ==================== V3.0 CUSTOMER ZERO APIS ====================
+  // In-memory registry seeded with real TIM Google Drive, Sheets & ROAR P11 pilot sources (persisted via audit & safe mutations)
+  let driveRegistry: DriveRegistryEntry[] = structuredClone(V3_INITIAL_DRIVE_REGISTRY);
+  let sociviPackages: SociviPackage[] = structuredClone(V3_INITIAL_SOCIVI_PACKAGES);
+
+  app.get('/api/v3/customer-zero/summary', (_req: Request, res: Response) => {
+    const workflows = store.durableWorkflows;
+    const activeProjects = store.projects.filter((p) => !p.isDeleted);
+    const pendingGates = store.approvalGates.filter((g) => g.status === 'pending');
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      mode: getAppMode(),
+      buckets: {
+        running: workflows.filter((w) => w.status === 'running' || w.status === 'queued').length,
+        needsApproval: pendingGates.length + workflows.filter((w) => w.v3State === 'NEEDS_APPROVAL' || w.status === 'checkpoint').length,
+        failedOrBlocked: workflows.filter((w) => w.status === 'failed' || w.v3State === 'FAILED' || w.v3State === 'BLOCKED').length,
+        manualHandoff: workflows.filter((w) => w.v3State === 'MANUAL_HANDOFF' || w.worker === 'manual_handoff').length,
+        verifiedOrCompleted: workflows.filter((w) => w.status === 'verified' || w.status === 'completed').length,
+      },
+      counts: {
+        activeProjects: activeProjects.length,
+        driveMappings: driveRegistry.length,
+        sociviPackages: sociviPackages.length,
+        sociviHold: sociviPackages.filter((p) => p.status === 'HOLD').length,
+        sociviDryRunReady: sociviPackages.filter((p) => p.status === 'DRY_RUN_READY' || p.status === 'EXPORTED').length,
+      },
+      // Honest metrics: never fabricate lead time, cost savings, or QC ratios
+      metrics: {
+        intakeToPreviewLeadTimeMin: null,
+        qcPassRatePct: null,
+        actualCostUsd: null,
+        savedHours: null,
+        status: 'NOT_AVAILABLE',
+        note: 'Chỉ ghi nhận số liệu thực khi CI/Vercel Preview & worker telemetry được kết nối.',
+      },
+    });
+  });
+
+  app.get('/api/v3/drive-registry', (_req: Request, res: Response) => {
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      logicalFolders: V3_LOGICAL_DRIVE_FOLDERS,
+      entries: driveRegistry,
+      oauthConnected: false,
+      note: 'Chưa kết nối Google Drive OAuth — chỉ quản lý ánh xạ ID thật và mở link ngoài, không tự tạo/xóa/di chuyển file gốc.',
+    });
+  });
+
+  app.post('/api/v3/drive-registry/map', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền ánh xạ kho Drive.` });
+      return;
+    }
+    const name = String(req.body?.name || '').trim();
+    const externalId = String(req.body?.externalId || '').trim();
+    const url = String(req.body?.url || '').trim();
+    const sourceKind = (req.body?.sourceKind || 'drive') as DriveRegistryEntry['sourceKind'];
+    if (!name || !externalId || !isSafeHttpsUrl(url)) {
+      res.status(400).json({ error: 'Cần tên kho, externalId và URL HTTPS hợp lệ.' });
+      return;
+    }
+    // Duplicate ID detection BEFORE mapping (no duplicate Drive folder creation)
+    if (driveRegistry.some((d) => d.externalId.toLowerCase() === externalId.toLowerCase())) {
+      res.status(409).json({
+        error: `External ID "${externalId}" đã được ánh xạ trước đó. Không tạo trùng thư mục.`,
+        code: 'DUPLICATE_DRIVE_MAPPING',
+      });
+      return;
+    }
+    const entry: DriveRegistryEntry = {
+      id: makeId('drv'),
+      code: String(req.body?.code || `DRV-${Date.now().toString(36).toUpperCase()}`).trim().toUpperCase(),
+      name,
+      projectId: req.body?.projectId || null,
+      sourceKind,
+      externalId,
+      url,
+      logicalFolders: Array.isArray(req.body?.logicalFolders) && req.body.logicalFolders.length
+        ? req.body.logicalFolders.map(String)
+        : [...V3_LOGICAL_DRIVE_FOLDERS],
+      syncState: 'mapped_manual',
+      checksum: null,
+      notes: String(req.body?.notes || 'Ánh xạ thủ công — chờ OAuth Drive read-only.'),
+      createdBy: actor,
+      updatedAt: new Date().toISOString(),
+    };
+    driveRegistry.unshift(entry);
+    appendAudit(store, {
+      actor,
+      role,
+      action: 'v3.drive_mapped',
+      resourceType: 'service',
+      resourceId: entry.id,
+      resourceName: entry.name,
+      detail: `Ánh xạ ${entry.sourceKind} ID ${entry.externalId} (không tạo/xóa file gốc).`,
+      severity: 'info',
+    });
+    saveStore(store);
+    res.status(201).json(entry);
+  });
+
+  app.get('/api/v3/socivi', (_req: Request, res: Response) => {
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      orchestratorOnly: true,
+      sociviConnected: false,
+      quotaPolicy: V3_SOCIVI_QUOTA_POLICY,
+      packages: sociviPackages,
+      note: 'TIM TECH HUB chỉ đóng vai trò Orchestrator — SOCIVI xử lý lịch/publish thật. Chưa kết nối API SOCIVI nên chỉ hỗ trợ gói export & dry-run.',
+    });
+  });
+
+  app.post('/api/v3/socivi/packages', (req: Request, res: Response) => {
+    const { actor, role } = getActor(req);
+    if (!canMutate(store, role)) {
+      res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo gói SOCIVI.` });
+      return;
+    }
+    const projectCode = String(req.body?.projectCode || 'ROAR').trim().toUpperCase();
+    const contentCode = String(req.body?.contentCode || '').trim().toUpperCase();
+    const revision = Math.max(1, Number(req.body?.revision || 1));
+    const platform = (req.body?.platform || 'facebook') as SociviPackage['platform'];
+    const captionVi = String(req.body?.captionVi || '').trim();
+    if (!contentCode || !captionVi) {
+      res.status(400).json({ error: 'Mã nội dung (contentCode) và caption tiếng Việt là bắt buộc.' });
+      return;
+    }
+    if (containsPlaintextSecret(captionVi)) {
+      res.status(400).json({ error: 'Bị chặn: không đưa token/mật khẩu vào gói nội dung SOCIVI.' });
+      return;
+    }
+    // Block duplicate contentCode + revision on same channel/platform
+    if (
+      sociviPackages.some(
+        (p) =>
+          p.projectCode === projectCode &&
+          p.platform === platform &&
+          p.contentCode === contentCode &&
+          p.revision === revision
+      )
+    ) {
+      res.status(409).json({
+        error: `Đã tồn tại ${projectCode}/${contentCode} rev ${revision} trên ${platform}. Không tạo/đăng trùng revision.`,
+        code: 'DUPLICATE_CONTENT_REVISION',
+      });
+      return;
+    }
+    const pkg: SociviPackage = {
+      id: makeId('soc'),
+      projectCode,
+      channelId: String(req.body?.channelId || `${platform}-${projectCode.toLowerCase()}`),
+      platform,
+      contentCode,
+      revision,
+      captionVi,
+      captionEn: req.body?.captionEn ? String(req.body.captionEn).trim() : undefined,
+      approvalStatus: 'hold',
+      qcPassed: Boolean(req.body?.qcPassed),
+      cipCompliant: Boolean(req.body?.cipCompliant),
+      media: Array.isArray(req.body?.media) ? req.body.media : [],
+      plannedSlotIct: String(req.body?.plannedSlotIct || 'Chờ xác minh lịch (2–5 slot/ngày ICT)'),
+      status: 'HOLD',
+      idempotencyKey: `socivi-${projectCode}-${contentCode}-r${revision}`,
+      postId: null,
+      permalink: null,
+      sourceNote: String(req.body?.sourceNote || 'Tạo gói dry-run mới (mặc định HOLD an toàn).'),
+      createdBy: actor,
+      updatedAt: new Date().toISOString(),
+    };
+    sociviPackages.unshift(pkg);
+    res.status(201).json(pkg);
+  });
+
+  app.post('/api/v3/socivi/packages/:id/dry-run', (req: Request, res: Response) => {
+    const pkg = sociviPackages.find((p) => p.id === req.params.id);
+    if (!pkg) {
+      res.status(404).json({ error: 'Không tìm thấy gói SOCIVI.' });
+      return;
+    }
+    if (pkg.approvalStatus === 'hold' || pkg.status === 'HOLD') {
+      res.status(409).json({
+        error: `Gói ${pkg.contentCode} rev ${pkg.revision} đang ở trạng thái HOLD — bị chặn xuất bản/xếp lịch tự động.`,
+        code: 'PACKAGE_ON_HOLD',
+      });
+      return;
+    }
+    if (!pkg.qcPassed || !pkg.cipCompliant || pkg.media.length === 0) {
+      res.status(409).json({
+        error: `Gói ${pkg.contentCode} chưa đủ điều kiện QC/CIP hoặc thiếu media có thứ tự.`,
+        code: 'QC_OR_MEDIA_MISSING',
+      });
+      return;
+    }
+    res.json({
+      dryRun: true,
+      published: false,
+      note: 'Chỉ xuất gói hợp đồng JSON cho SOCIVI — KHÔNG đánh dấu PUBLISHED khi chưa có Post ID, permalink và readback thật.',
+      contract: {
+        idempotencyKey: pkg.idempotencyKey,
+        project: pkg.projectCode,
+        channel: pkg.channelId,
+        platform: pkg.platform,
+        contentCode: pkg.contentCode,
+        revision: pkg.revision,
+        approvalStatus: pkg.approvalStatus,
+        orderedMedia: pkg.media.map((m) => ({ order: m.order, assetId: m.assetId, role: m.role, checksum: m.checksum })),
+        plannedSlotIct: pkg.plannedSlotIct,
+      },
+    });
   });
 
   // Unknown /api/* routes ALWAYS return JSON 404 (never index.html)

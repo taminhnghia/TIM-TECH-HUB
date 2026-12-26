@@ -692,7 +692,9 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                 {run.rounds.map((r) => (
                   <div key={r.round} className="py-3 text-xs space-y-1">
                     <p className="font-semibold text-slate-900 dark:text-white font-mono">
-                      Round #{r.round} · {r.stageSummary} · ${r.costUsd.toFixed(2)} · {r.tokens.toLocaleString()} tok
+                      Round #{r.round} · {r.stageSummary} ·{' '}
+                      {r.costUsd !== null ? `$${r.costUsd.toFixed(2)}` : 'cost: NOT_AVAILABLE'} ·{' '}
+                      {r.tokens !== null ? `${r.tokens.toLocaleString()} tok` : 'tokens: NOT_AVAILABLE'}
                     </p>
                     <p className="text-slate-600 dark:text-slate-300">{r.requirementsDiff}</p>
                     <p className="text-slate-500 dark:text-slate-400">

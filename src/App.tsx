@@ -64,6 +64,8 @@ import {
   KnowledgeBaseView,
   ReleaseCenterView,
 } from './components/FactoryOpsViews.tsx';
+import { DriveRegistryView } from './components/DriveRegistryView.tsx';
+import { SociviOrchestratorView } from './components/SociviOrchestratorView.tsx';
 import { PortfolioView } from './components/PortfolioView.tsx';
 
 function getInitialModuleFromHash(): ModuleId {
@@ -1147,6 +1149,12 @@ export default function App() {
                   onNotify={notify}
                   onNavigate={navigate}
                 />
+              )}
+              {module === 'drive_registry' && (
+                <DriveRegistryView lang={lang} role={role} onNotify={notify} />
+              )}
+              {module === 'socivi' && (
+                <SociviOrchestratorView lang={lang} role={role} onNotify={notify} />
               )}
               {module === 'release_center' && (
                 <ReleaseCenterView

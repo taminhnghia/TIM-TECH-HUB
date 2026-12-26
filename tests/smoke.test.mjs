@@ -19,9 +19,9 @@ async function withServer(app, fn) {
   }
 }
 
-test('Master seed V2.2.0 contains 44 TIM001-TIM044 profiles, 18 agents, and Anthropic/OpenAI/Gemini gateways', () => {
+test('Master seed V3.0.0 contains 44 TIM001-TIM044 profiles, 18 agents, and Anthropic/OpenAI/Gemini gateways', () => {
   const store = createSeedStore();
-  assert.equal(store.meta.schemaVersion, '2.2.0');
+  assert.equal(store.meta.schemaVersion, '3.0.0');
   const timProjects = store.projects.filter((p) => /^TIM\d{3}$/.test(p.code));
   assert.equal(timProjects.length, 44);
   assert.equal(store.factoryAgents.length, 18);
@@ -70,7 +70,7 @@ test('Core Experience Mode API endpoints, workflow states, testing matrix, adapt
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
     const healthJson = await health.json();
     assert.equal(healthJson.ok, true);
-    assert.equal(healthJson.schemaVersion, '2.2.0');
+    assert.equal(healthJson.schemaVersion, '3.0.0');
     assert.equal(healthJson.projectsCount, 44);
     assert.equal(healthJson.agentsCount, 18);
 
@@ -89,13 +89,13 @@ test('Core Experience Mode API endpoints, workflow states, testing matrix, adapt
     const adpRes = await fetch(`${base}/api/adapters/status`);
     assert.equal(adpRes.status, 200);
     const adpJson = await adpRes.json();
-    assert.equal(adpJson.schemaVersion, '2.2.0');
+    assert.equal(adpJson.schemaVersion, '3.0.0');
     assert.ok(adpJson.adapters.some((a) => a.id === 'google_ai_studio' && a.state === 'MANUAL_HANDOFF'));
 
     const matrixRes = await fetch(`${base}/api/testing/matrix`);
     assert.equal(matrixRes.status, 200);
     const matrixJson = await matrixRes.json();
-    assert.equal(matrixJson.schemaVersion, '2.2.0');
+    assert.equal(matrixJson.schemaVersion, '3.0.0');
     assert.ok(matrixJson.checks.some((c) => c.id === 'playwright_e2e' && c.status === 'NOT_RUN'));
     assert.ok(matrixJson.checks.some((c) => c.id === 'live_vercel_preview' && c.status === 'BLOCKED'));
 
@@ -251,7 +251,7 @@ test('Production mode blocks unauthenticated reads/writes, blocks reset-demo unc
       const hJson = await health.json();
       assert.equal(hJson.ok, true);
       assert.equal(hJson.status, 'ok');
-      assert.equal(hJson.version, '2.2.0');
+      assert.equal(hJson.version, '3.0.0');
       assert.equal(hJson.projectsCount, undefined);
       assert.equal(hJson.persistenceMode, undefined);
     });
@@ -351,7 +351,7 @@ test('Store sanitization never leaks passcodeHash or passcodeSalt to client', as
     const store = await res.json();
     assert.equal(store.ownerIdentity.passcodeHash, null);
     assert.equal(store.ownerIdentity.passcodeSalt, null);
-    assert.equal(store.runtime.schemaVersion, '2.2.0');
+    assert.equal(store.runtime.schemaVersion, '3.0.0');
   });
 });
 
@@ -369,4 +369,149 @@ test('SMP03-UI navigation defines exactly 8 Level-1 groups with full route cover
     assert.doesNotMatch(label, /TH\d{2}/, `Nav label "${label}" must not contain THxx codes`);
     assert.doesNotMatch(label, /\(\d+\)/, `Nav label "${label}" must not hardcode counts`);
   }
+});
+
+test('V3.0 Customer Zero: promote never auto-approves GATE_01, iterations use honest null cost, and verify requires HTTPS evidence', async () => {
+  const app = createApp();
+  await withServer(app, async (base) => {
+    const storeRes = await fetch(`${base}/api/store`);
+    const store = await storeRes.json();
+    const unpromotedBp = store.factoryBlueprints.find((b) => !b.linkedProjectId);
+    assert.ok(unpromotedBp, 'Seed should include at least one unpromoted blueprint');
+
+    // Promote blueprint -> GATE_01 MUST stay pending and workflow stops at step 1 NEEDS_APPROVAL
+    const promoteRes = await fetch(`${base}/api/factory/blueprints/${unpromotedBp.id}/promote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+    });
+    assert.equal(promoteRes.status, 201);
+    const promoted = await promoteRes.json();
+    assert.equal(promoted.gate.status, 'pending');
+    assert.equal(promoted.workflow.v3State, 'NEEDS_APPROVAL');
+    assert.equal(promoted.workflow.currentStep, 1);
+
+    // Attempting to advance past unapproved GATE_01 MUST fail 409
+    const advRes = await fetch(`${base}/api/factory/workflows/${promoted.workflow.id}/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({ action: 'advance' }),
+    });
+    assert.equal(advRes.status, 409);
+
+    // Approve GATE_01 as human Owner -> becomes immutableApproved
+    const appRes = await fetch(`${base}/api/factory/gates/${promoted.gate.id}/decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({ decision: 'approved', note: 'Human Owner scope review' }),
+    });
+    assert.equal(appRes.status, 200);
+    const approvedGate = await appRes.json();
+    assert.equal(approvedGate.immutableApproved, true);
+
+    // Re-deciding an immutable approved gate MUST return 409 IMMUTABLE_APPROVAL
+    const redecide = await fetch(`${base}/api/factory/gates/${promoted.gate.id}/decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({ decision: 'rejected', note: 'Overwrite attempt' }),
+    });
+    assert.equal(redecide.status, 409);
+    const redecideJson = await redecide.json();
+    assert.equal(redecideJson.code, 'IMMUTABLE_APPROVAL');
+
+    // Verify without HTTPS evidenceUrl MUST fail 400
+    const badVerify = await fetch(`${base}/api/factory/workflows/${promoted.workflow.id}/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({ action: 'verify', evidenceUrl: '' }),
+    });
+    assert.equal(badVerify.status, 400);
+
+    // Verify with valid HTTPS evidenceUrl succeeds and marks VERIFIED
+    const okVerify = await fetch(`${base}/api/factory/workflows/${promoted.workflow.id}/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({
+        action: 'verify',
+        evidenceUrl: 'https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705',
+      }),
+    });
+    assert.equal(okVerify.status, 200);
+    const verifiedWf = await okVerify.json();
+    assert.equal(verifiedWf.v3State, 'VERIFIED');
+
+    // Iteration step MUST NOT fabricate fake $2.40 / 79200 tokens
+    const iter = store.iterationRuns.find((r) => r.currentRound < r.maxRounds);
+    if (iter) {
+      const stepRes = await fetch(`${base}/api/factory/iterations/${iter.id}/step`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+        body: JSON.stringify({}),
+      });
+      assert.equal(stepRes.status, 200);
+      const updatedIter = await stepRes.json();
+      const latestRound = updatedIter.rounds[updatedIter.rounds.length - 1];
+      assert.equal(latestRound.costUsd, null);
+      assert.equal(latestRound.tokens, null);
+      assert.equal(latestRound.costStatus, 'NOT_AVAILABLE');
+    }
+  });
+});
+
+test('V3.0 Drive Registry, SOCIVI Orchestrator HOLD guards, and Customer Zero honest summary work', async () => {
+  const app = createApp();
+  await withServer(app, async (base) => {
+    const sumRes = await fetch(`${base}/api/v3/customer-zero/summary`);
+    assert.equal(sumRes.status, 200);
+    const sum = await sumRes.json();
+    assert.equal(sum.schemaVersion, '3.0.0');
+    assert.equal(sum.metrics.status, 'NOT_AVAILABLE');
+    assert.equal(sum.metrics.intakeToPreviewLeadTimeMin, null);
+
+    const drvRes = await fetch(`${base}/api/v3/drive-registry`);
+    assert.equal(drvRes.status, 200);
+    const drv = await drvRes.json();
+    assert.equal(drv.entries.length, 3);
+    assert.ok(drv.entries.some((e) => e.externalId === '1g3Np-NiUbbS11Zr8QZQ0lxmzPWpPXOJQ'));
+
+    // Duplicate Drive ID must return 409
+    const dupDrv = await fetch(`${base}/api/v3/drive-registry/map`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({
+        name: 'Duplicate',
+        externalId: '1g3Np-NiUbbS11Zr8QZQ0lxmzPWpPXOJQ',
+        url: 'https://drive.google.com/drive/folders/1g3Np-NiUbbS11Zr8QZQ0lxmzPWpPXOJQ',
+      }),
+    });
+    assert.equal(dupDrv.status, 409);
+
+    const socRes = await fetch(`${base}/api/v3/socivi`);
+    assert.equal(socRes.status, 200);
+    const soc = await socRes.json();
+    assert.equal(soc.orchestratorOnly, true);
+    assert.equal(soc.quotaPolicy.dotRenderDailyLimit, 150);
+
+    // Dry-run on HOLD pilot RWA001 must return 409 PACKAGE_ON_HOLD
+    const holdDry = await fetch(`${base}/api/v3/socivi/packages/soc-roar-rwa001/dry-run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+    });
+    assert.equal(holdDry.status, 409);
+    const holdJson = await holdDry.json();
+    assert.equal(holdJson.code, 'PACKAGE_ON_HOLD');
+
+    // Duplicate contentCode + revision must return 409
+    const dupPkg = await fetch(`${base}/api/v3/socivi/packages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tim-role': 'owner' },
+      body: JSON.stringify({
+        projectCode: 'ROAR',
+        platform: 'facebook',
+        contentCode: 'RWA001',
+        revision: 1,
+        captionVi: 'Duplicate attempt',
+      }),
+    });
+    assert.equal(dupPkg.status, 409);
+  });
 });

@@ -737,6 +737,8 @@ export interface DevGatewayProvider {
   lastCheckMessage: string | null;
 }
 
+export type CostTelemetryStatus = 'NOT_AVAILABLE' | 'ESTIMATED' | 'ACTUAL';
+
 export interface IterationRound {
   round: number;
   stageSummary: string;
@@ -746,8 +748,9 @@ export interface IterationRound {
   securityNotes: string[];
   perfNotes: string[];
   upgradePrompt: string;
-  costUsd: number;
-  tokens: number;
+  costUsd: number | null;
+  tokens: number | null;
+  costStatus?: CostTelemetryStatus;
   at: string;
 }
 
@@ -771,9 +774,23 @@ export type DurableWorkflowStatus =
   | 'running'
   | 'paused'
   | 'checkpoint'
+  | 'awaiting_verification'
+  | 'verified'
   | 'completed'
   | 'failed'
   | 'cancelled';
+
+export type V3JobState =
+  | 'WAITING'
+  | 'RUNNING'
+  | 'NEEDS_APPROVAL'
+  | 'MANUAL_HANDOFF'
+  | 'BLOCKED'
+  | 'FAILED'
+  | 'VERIFIED'
+  | 'COMPLETED'
+  | 'PAUSED'
+  | 'CANCELLED';
 
 export interface DurableWorkflow {
   id: string;
@@ -782,6 +799,13 @@ export interface DurableWorkflow {
   pipeline: string[];
   currentStep: number;
   status: DurableWorkflowStatus;
+  v3State?: V3JobState;
+  revision?: number;
+  revisionHash?: string;
+  worker?: string;
+  inputHash?: string;
+  outputHash?: string;
+  evidenceUrl?: string | null;
   checkpointNote: string;
   idempotencyKey: string;
   retryCount: number;
@@ -808,6 +832,10 @@ export interface ApprovalGateItem {
   gateCode: GateCode;
   projectId: string | null;
   blueprintId?: string | null;
+  workflowId?: string | null;
+  revision?: number;
+  revisionHash?: string;
+  immutableApproved?: boolean;
   title: string;
   scopeSummary: string;
   ownerOnly: boolean;
@@ -818,6 +846,58 @@ export interface ApprovalGateItem {
   decidedBy?: string;
   decidedAt?: string;
   decisionNote?: string;
+}
+
+export type DriveSourceKind = 'drive' | 'sheets' | 'onedrive' | 'local' | 'library';
+
+export interface DriveRegistryEntry {
+  id: string;
+  code: string;
+  name: string;
+  projectId: string | null;
+  sourceKind: DriveSourceKind;
+  externalId: string;
+  url: string;
+  logicalFolders: string[];
+  syncState: 'mapped_manual' | 'configuration_required' | 'verified';
+  checksum?: string | null;
+  notes: string;
+  createdBy: string;
+  updatedAt: string;
+}
+
+export type SociviPlatform = 'facebook' | 'youtube' | 'tiktok' | 'instagram';
+export type SociviPackageStatus = 'HOLD' | 'DRY_RUN_READY' | 'EXPORTED' | 'PUBLISHED_VERIFIED';
+
+export interface SociviMediaAsset {
+  order: number;
+  assetId: string;
+  role: 'hero_1080x1350' | 'square_1080x1080' | 'video_mp4' | 'thumbnail';
+  checksum: string;
+  rightsNote: string;
+}
+
+export interface SociviPackage {
+  id: string;
+  projectCode: string;
+  channelId: string;
+  platform: SociviPlatform;
+  contentCode: string;
+  revision: number;
+  captionVi: string;
+  captionEn?: string;
+  approvalStatus: 'pending' | 'approved' | 'hold';
+  qcPassed: boolean;
+  cipCompliant: boolean;
+  media: SociviMediaAsset[];
+  plannedSlotIct: string;
+  status: SociviPackageStatus;
+  idempotencyKey: string;
+  postId: string | null;
+  permalink: string | null;
+  sourceNote: string;
+  createdBy: string;
+  updatedAt: string;
 }
 
 export interface CostBudgetRule {
@@ -913,6 +993,7 @@ export interface HubStore {
 export type ModuleId =
   | 'overview'
   | 'portfolio'
+  | 'drive_registry'
   | 'factory'
   | 'knowledge_base'
   | 'workflows'
@@ -929,6 +1010,7 @@ export type ModuleId =
   | 'ai_ops'
   | 'approvals'
   | 'costs'
+  | 'socivi'
   | 'testing'
   | 'readiness'
   | 'docs'

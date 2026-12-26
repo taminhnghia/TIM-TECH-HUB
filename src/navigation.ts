@@ -31,6 +31,8 @@ import {
   UserCheck,
   Lock,
   Grid2x2,
+  HardDrive,
+  Share2,
 } from 'lucide-react';
 import type { ModuleId } from './types.ts';
 
@@ -94,6 +96,7 @@ export const NAV_GROUPS_8: NavGroupDef[] = [
     items: [
       { id: 'portfolio', icon: FolderGit2 },
       { id: 'projects', icon: FolderKanban },
+      { id: 'drive_registry', icon: HardDrive },
       { id: 'templates', icon: Layers },
     ],
   },
@@ -133,6 +136,7 @@ export const NAV_GROUPS_8: NavGroupDef[] = [
     icon: Activity,
     defaultModule: 'costs',
     items: [
+      { id: 'socivi', icon: Share2 },
       { id: 'costs', icon: Wallet },
       { id: 'audit', icon: ScrollText },
     ],

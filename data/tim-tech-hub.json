@@ -1,6 +1,173 @@
 {
   "projects": [
     {
+      "id": "prj-my489w4k-a55l",
+      "code": "ROAR-P11",
+      "name": "ROAR Coffee P11 Social Media Orchestrator",
+      "description": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
+      "descriptionEn": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
+      "category": "AI Factory Project",
+      "industry": "Technology",
+      "businessModel": "Tối ưu nhịp đăng 2–5 slot/ngày giờ Việt Nam (ICT) trong hạn mức render Dot 150/ngày.",
+      "owner": "owner@tim.demo",
+      "team": [
+        "owner@tim.demo"
+      ],
+      "repository": "",
+      "domain": "",
+      "deploymentUrl": "",
+      "techStack": [
+        "TypeScript",
+        "React",
+        "Express"
+      ],
+      "environments": [
+        "development",
+        "experience"
+      ],
+      "services": [
+        "github",
+        "vercel"
+      ],
+      "dependencies": [],
+      "version": "0.1.0-alpha",
+      "status": "PLANNING",
+      "priority": "high",
+      "progress": 15,
+      "budgetUsd": 100,
+      "operatingCostUsd": 0,
+      "tags": [
+        "OneCommand",
+        "AI-Factory"
+      ],
+      "favorite": true,
+      "templateId": "tpl-custom",
+      "docsCount": 1,
+      "promptsCount": 1,
+      "customFields": [
+        {
+          "key": "positioning",
+          "label": "Định vị",
+          "value": "TIM TECH HUB chỉ đóng vai trò Orchestrator — SOCIVI giữ toàn bộ logic sản xuất nội dung."
+        }
+      ],
+      "lifecycleHistory": [
+        {
+          "from": null,
+          "to": "PLANNING",
+          "at": "2026-12-26T09:39:32.708Z",
+          "by": "owner@tim.demo",
+          "note": "Khởi tạo từ One Command Blueprint ROAR-P11"
+        }
+      ],
+      "readiness": [
+        {
+          "id": "rd-source",
+          "category": "source_code",
+          "label": "Mã nguồn & kiểm soát phiên bản",
+          "labelEn": "Source code & version control",
+          "stage": "unconfigured",
+          "note": "Chưa kết nối GitHub OAuth thực tế",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-build",
+          "category": "build",
+          "label": "Build & Preview Deployment",
+          "labelEn": "Build & Preview Deployment",
+          "stage": "unconfigured",
+          "note": "Cần xác thực dự án trên Vercel",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-db",
+          "category": "database",
+          "label": "Cơ sở dữ liệu & chính sách sao lưu",
+          "labelEn": "Database & backup policy",
+          "stage": "unconfigured",
+          "note": "Chưa cấp quyền Supabase / Base44",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-auth",
+          "category": "auth",
+          "label": "Xác thực & phân quyền (Auth/RBAC)",
+          "labelEn": "Authentication & RBAC",
+          "stage": "unconfigured",
+          "note": "Thiết kế ở mức cấu hình mẫu",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-payment",
+          "category": "payment",
+          "label": "Thanh toán & Sandbox Webhook",
+          "labelEn": "Payment & Sandbox Webhook",
+          "stage": "unconfigured",
+          "note": "Không thu tiền thật trong chế độ trải nghiệm",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-email",
+          "category": "email",
+          "label": "Email giao dịch (Resend / Brevo)",
+          "labelEn": "Transactional Email (Resend / Brevo)",
+          "stage": "unconfigured",
+          "note": "Chưa xác minh DNS SPF/DKIM",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-domain",
+          "category": "domain",
+          "label": "Tên miền & chứng chỉ SSL",
+          "labelEn": "Domain & SSL certificate",
+          "stage": "unconfigured",
+          "note": "Chưa liên kết tên miền production",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-security",
+          "category": "security",
+          "label": "Bảo mật & Secret Vault",
+          "labelEn": "Security & Secret Vault",
+          "stage": "configured",
+          "note": "Nguyên tắc không lưu secret dạng plaintext",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-backup",
+          "category": "backup",
+          "label": "Kế hoạch sao lưu & khôi phục",
+          "labelEn": "Backup & recovery plan",
+          "stage": "unconfigured",
+          "note": "Chưa kiểm thử quy trình khôi phục",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-monitoring",
+          "category": "monitoring",
+          "label": "Giám sát lỗi & hiệu năng",
+          "labelEn": "Error monitoring & performance",
+          "stage": "unconfigured",
+          "note": "Chưa kết nối Sentry",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "id": "rd-business",
+          "category": "business",
+          "label": "Nghiệm thu luồng nghiệp vụ E2E",
+          "labelEn": "Business E2E acceptance",
+          "stage": "unconfigured",
+          "note": "Chờ kết nối môi trường staging",
+          "updatedAt": "2026-12-25T04:30:00.000Z"
+        }
+      ],
+      "isDeleted": false,
+      "deletedAt": null,
+      "approvalRequiredForProd": true,
+      "createdAt": "2026-12-26T09:39:32.708Z",
+      "updatedAt": "2026-12-26T09:39:32.708Z"
+    },
+    {
       "id": "prj-tim001",
       "code": "TIM001",
       "name": "TIM TECH HUB",
@@ -8518,69 +8685,54 @@
   "acceptanceReports": [],
   "auditLogs": [
     {
-      "id": "aud-my47pqq5-dyjn",
-      "timestamp": "2026-12-26T09:23:52.589Z",
+      "id": "aud-my489w6c-qrpj",
+      "timestamp": "2026-12-26T09:39:32.772Z",
       "actor": "owner@tim.demo",
       "role": "owner",
-      "action": "workflow.retry_limit_reached",
-      "resourceType": "workflow",
-      "resourceId": "wf-my47pqnd-q83e",
-      "resourceName": "SMP04 Gate Test",
-      "detail": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn.",
-      "severity": "warning",
-      "simulated": true
+      "action": "factory.iteration_step",
+      "resourceType": "factory",
+      "resourceId": "iter-1",
+      "resourceName": "Vòng lặp MVP ROAR Coffee Loyalty",
+      "detail": "Chạy vòng 2/4 (costStatus: NOT_AVAILABLE).",
+      "severity": "info",
+      "simulated": false
     },
     {
-      "id": "aud-my47pqpm-8via",
-      "timestamp": "2026-12-26T09:23:52.570Z",
+      "id": "aud-my489w5u-zdf4",
+      "timestamp": "2026-12-26T09:39:32.754Z",
       "actor": "owner@tim.demo",
       "role": "owner",
-      "action": "workflow.retry",
+      "action": "workflow.verified",
       "resourceType": "workflow",
-      "resourceId": "wf-my47pqnd-q83e",
-      "resourceName": "SMP04 Gate Test",
-      "detail": "Thử lại lần 3/3 (idempotency: wf-my47pqnd-e34b).",
+      "resourceId": "wf-my489w4k-r8hv",
+      "resourceName": "One Command Pipeline: ROAR Coffee P11 Social Media Orchestrator",
+      "detail": "Đã xác minh bằng chứng HTTPS (https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705) bởi owner@tim.demo. (outputHash: sha256:db768848a4d43d10)",
       "severity": "info",
-      "simulated": true
+      "simulated": false
     },
     {
-      "id": "aud-my47pqp8-yhjd",
-      "timestamp": "2026-12-26T09:23:52.556Z",
+      "id": "aud-my489w5c-reg3",
+      "timestamp": "2026-12-26T09:39:32.736Z",
       "actor": "owner@tim.demo",
       "role": "owner",
-      "action": "workflow.retry",
-      "resourceType": "workflow",
-      "resourceId": "wf-my47pqnd-q83e",
-      "resourceName": "SMP04 Gate Test",
-      "detail": "Thử lại lần 2/3 (idempotency: wf-my47pqnd-e34b).",
-      "severity": "info",
-      "simulated": true
+      "action": "gate.gate_01_approved",
+      "resourceType": "approval",
+      "resourceId": "gate-my489w4k-ywmc",
+      "resourceName": "GATE 01 – Phê duyệt phạm vi ROAR-P11",
+      "detail": "GATE_01: approved — Human Owner scope review",
+      "severity": "warning"
     },
     {
-      "id": "aud-my47pqow-xg57",
-      "timestamp": "2026-12-26T09:23:52.544Z",
+      "id": "aud-my489w4k-f5od",
+      "timestamp": "2026-12-26T09:39:32.708Z",
       "actor": "owner@tim.demo",
       "role": "owner",
-      "action": "workflow.retry",
-      "resourceType": "workflow",
-      "resourceId": "wf-my47pqnd-q83e",
-      "resourceName": "SMP04 Gate Test",
-      "detail": "Thử lại lần 1/3 (idempotency: wf-my47pqnd-e34b).",
-      "severity": "info",
-      "simulated": true
-    },
-    {
-      "id": "aud-my47pqo9-h12s",
-      "timestamp": "2026-12-26T09:23:52.521Z",
-      "actor": "owner@tim.demo",
-      "role": "owner",
-      "action": "workflow.advance",
-      "resourceType": "workflow",
-      "resourceId": "wf-my47pqnd-q83e",
-      "resourceName": "SMP04 Gate Test",
-      "detail": "Dừng tại GATE 01 chờ phê duyệt con người.",
-      "severity": "info",
-      "simulated": true
+      "action": "factory.blueprint_promoted",
+      "resourceType": "factory",
+      "resourceId": "prj-my489w4k-a55l",
+      "resourceName": "ROAR Coffee P11 Social Media Orchestrator",
+      "detail": "Chuyển Blueprint ROAR-P11 thành Project 360 (rev 1 · sha256:74e11ba25eec5d98); GATE 01 giữ trạng thái \"pending\" chờ Owner duyệt.",
+      "severity": "info"
     },
     {
       "id": "aud-1",
@@ -9233,6 +9385,57 @@
       "modelUsed": "seed-blueprint",
       "createdBy": "System Seed",
       "createdAt": "2026-12-25T04:30:00.000Z"
+    },
+    {
+      "id": "bp-seed-v3-roar-p11",
+      "requestText": "Khởi tạo luồng điều phối Social Media P11 cho ROAR Coffee kết nối Google Drive Cloud và SOCIVI Orchestrator (không auto-publish).",
+      "title": "ROAR Coffee P11 Social Media Orchestrator",
+      "code": "ROAR-P11",
+      "summary": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
+      "market": "Kênh truyền thông xã hội F&B nội địa (Facebook/Instagram/TikTok/Threads).",
+      "customers": "Đội ngũ nội dung ROAR Coffee, SOCIVI Operator và Owner phê duyệt.",
+      "competitors": "Công cụ lên lịch thủ công không gắn kiểm soát hạn mức và cổng duyệt.",
+      "businessModel": "Tối ưu nhịp đăng 2–5 slot/ngày giờ Việt Nam (ICT) trong hạn mức render Dot 150/ngày.",
+      "positioning": "TIM TECH HUB chỉ đóng vai trò Orchestrator — SOCIVI giữ toàn bộ logic sản xuất nội dung.",
+      "features": [
+        "Đăng ký nguồn ROAR Social Media Cloud theo folderId cố định",
+        "Kiểm soát duplicate contentCode + revision (HTTP 409)",
+        "Chặn dry-run và render khi gói ở trạng thái HOLD (HTTP 409)",
+        "Bắt buộc GATE 01 revisionHash trước khi tạo SMP01 thực thi"
+      ],
+      "businessArch": "Drive ROAR → Dry-run Contract → GATE 01 Owner Review → SOCIVI Handoff → Evidence Verify.",
+      "techArch": "TypeScript + Express + React + V3 Drive Registry + SOCIVI Orchestrator Contract (Dry-run only).",
+      "uiUxPlan": "Bảng điều phối quota, thẻ gói nội dung theo trạng thái HOLD/READY/LOCKED và xem hợp đồng JSON.",
+      "roadmap": [
+        "Bước 1: Owner duyệt GATE 01",
+        "Bước 2: Ánh xạ Drive OAuth",
+        "Bước 3: Kết nối SOCIVI API",
+        "Bước 4: Dry-run & nghiệm thu bằng chứng"
+      ],
+      "estimatedCostUsd": 0,
+      "risks": [
+        "Trùng contentCode + revision nếu thiếu khóa",
+        "Không kích hoạt auto-publish thật trước khi OAuth hoàn tất"
+      ],
+      "acceptanceCriteria": [
+        "Promote giữ nguyên GATE 01 pending",
+        "Không auto-complete khi thiếu evidenceUrl HTTPS",
+        "Chi phí iteration ghi NOT_AVAILABLE khi chưa có telemetry thật"
+      ],
+      "recommendedServices": [
+        "github",
+        "vercel"
+      ],
+      "recommendedStack": [
+        "TypeScript",
+        "React",
+        "Express"
+      ],
+      "status": "promoted",
+      "linkedProjectId": "prj-my489w4k-a55l",
+      "modelUsed": "seed-blueprint",
+      "createdBy": "System Seed",
+      "createdAt": "2026-12-25T04:30:00.000Z"
     }
   ],
   "factoryAgents": [
@@ -9606,6 +9809,40 @@
   ],
   "promptVersions": [
     {
+      "id": "pv-my489w4k-bamb",
+      "projectId": "prj-my489w4k-a55l",
+      "versionTag": "SMP01",
+      "kind": "super_mega_prompt",
+      "title": "ROAR Coffee P11 Social Media Orchestrator – SMP01",
+      "goal": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
+      "scope": [
+        "Đăng ký nguồn ROAR Social Media Cloud theo folderId cố định",
+        "Kiểm soát duplicate contentCode + revision (HTTP 409)",
+        "Chặn dry-run và render khi gói ở trạng thái HOLD (HTTP 409)",
+        "Bắt buộc GATE 01 revisionHash trước khi tạo SMP01 thực thi"
+      ],
+      "technicalRequirements": [
+        "TypeScript + Express + React + V3 Drive Registry + SOCIVI Orchestrator Contract (Dry-run only).",
+        "TypeScript",
+        "React",
+        "Express"
+      ],
+      "acceptanceCriteria": [
+        "Promote giữ nguyên GATE 01 pending",
+        "Không auto-complete khi thiếu evidenceUrl HTTPS",
+        "Chi phí iteration ghi NOT_AVAILABLE khi chưa có telemetry thật"
+      ],
+      "preservationConstraints": [
+        "Không kích hoạt thanh toán thật trước GATE 04",
+        "Không lưu plaintext secret trong mã nguồn hoặc Knowledge Base"
+      ],
+      "content": "# ROAR Coffee P11 Social Media Orchestrator — SMP01\n\n## Revision Hash\nsha256:74e11ba25eec5d98\n\n## Mục tiêu\nBlueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.\n\n## Phạm vi tính năng\n- Đăng ký nguồn ROAR Social Media Cloud theo folderId cố định\n- Kiểm soát duplicate contentCode + revision (HTTP 409)\n- Chặn dry-run và render khi gói ở trạng thái HOLD (HTTP 409)\n- Bắt buộc GATE 01 revisionHash trước khi tạo SMP01 thực thi\n\n## Kiến trúc kỹ thuật\nTypeScript + Express + React + V3 Drive Registry + SOCIVI Orchestrator Contract (Dry-run only).\n\n## Tiêu chí nghiệm thu\n- Promote giữ nguyên GATE 01 pending\n- Không auto-complete khi thiếu evidenceUrl HTTPS\n- Chi phí iteration ghi NOT_AVAILABLE khi chưa có telemetry thật",
+      "approved": false,
+      "modelUsed": "seed-blueprint",
+      "createdBy": "owner@tim.demo",
+      "createdAt": "2026-12-26T09:39:32.708Z"
+    },
+    {
       "id": "pv-1",
       "projectId": "prj-roar",
       "versionTag": "SMP01",
@@ -9703,13 +9940,13 @@
       "projectId": "prj-roar",
       "title": "Vòng lặp MVP ROAR Coffee Loyalty",
       "status": "ready",
-      "currentRound": 1,
+      "currentRound": 2,
       "maxRounds": 4,
       "budgetCapUsd": 15,
       "spentUsd": 1.85,
       "stopReason": "",
       "simulated": true,
-      "updatedAt": "2026-12-25T04:30:00.000Z",
+      "updatedAt": "2026-12-26T09:39:32.771Z",
       "rounds": [
         {
           "round": 1,
@@ -9731,61 +9968,79 @@
           "costUsd": 1.85,
           "tokens": 68400,
           "at": "2026-12-25T04:30:00.000Z"
+        },
+        {
+          "round": 2,
+          "stageSummary": "PROMPT → MANUAL/DEV HANDOFF → PREVIEW → REVIEW → TEST",
+          "requirementsDiff": "Vòng 2: tạo gói SMP tiếp theo; chưa có telemetry chi phí thực từ worker.",
+          "missingFeatures": [
+            "Xác minh tải đồng thời trên Staging thật"
+          ],
+          "errorsFound": [
+            "Cần bằng chứng CI & Playwright E2E trên URL Preview thật"
+          ],
+          "securityNotes": [
+            "Chưa phát hiện plaintext secret",
+            "Chặn push trực tiếp lên Production"
+          ],
+          "perfNotes": [
+            "Chưa có đo lường performance thực (NOT_AVAILABLE)"
+          ],
+          "upgradePrompt": "SMP03: Hoàn thiện tiêu chí vòng 2, giữ nguyên tính năng đã nghiệm thu và đính kèm bằng chứng trước GATE 02.",
+          "costUsd": null,
+          "tokens": null,
+          "costStatus": "NOT_AVAILABLE",
+          "at": "2026-12-26T09:39:32.771Z"
         }
       ]
     }
   ],
   "durableWorkflows": [
     {
-      "id": "wf-my47pqnd-q83e",
-      "projectId": "prj-unapproved-test",
-      "title": "SMP04 Gate Test",
+      "id": "wf-my489w4k-r8hv",
+      "projectId": "prj-my489w4k-a55l",
+      "title": "One Command Pipeline: ROAR Coffee P11 Social Media Orchestrator",
       "pipeline": [
-        "Requirements",
-        "GATE 01",
-        "Prompt Engine",
-        "Dev Build",
-        "Preview Test",
-        "GATE 02",
-        "GATE 03",
-        "GATE 04"
+        "Requirements & Blueprint",
+        "GATE 01 – Strategy Approval",
+        "SMP01 Prompt Generation",
+        "Dev Branch Coding Handoff",
+        "Vercel Preview & QA",
+        "GATE 02 – UX & Business",
+        "GATE 03 – Services & Cost",
+        "GATE 04 – Production Go Live"
       ],
       "currentStep": 1,
-      "status": "failed",
-      "checkpointNote": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn.",
-      "idempotencyKey": "wf-my47pqnd-e34b",
-      "retryCount": 3,
+      "status": "verified",
+      "v3State": "VERIFIED",
+      "revision": 1,
+      "revisionHash": "sha256:74e11ba25eec5d98",
+      "worker": "manual_handoff",
+      "inputHash": "sha256:74e11ba25eec5d98",
+      "evidenceUrl": "https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705",
+      "checkpointNote": "Đã xác minh bằng chứng HTTPS (https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705) bởi owner@tim.demo.",
+      "idempotencyKey": "wf-roar-p11-r1-74e11b",
+      "retryCount": 0,
       "maxRetries": 3,
       "timeoutSec": 300,
       "logs": [
         {
-          "at": "2026-12-26T09:23:52.489Z",
-          "message": "Khởi tạo quy trình \"SMP04 Gate Test\"."
+          "at": "2026-12-26T09:39:32.708Z",
+          "message": "Tạo dự án ROAR-P11 từ Blueprint bp-seed-v3-roar-p11 (rev 1 · sha256:74e11ba25eec5d98)."
         },
         {
-          "at": "2026-12-26T09:23:52.518Z",
-          "message": "Tiến tới bước 2/8: GATE 01."
+          "at": "2026-12-26T09:39:32.708Z",
+          "message": "KHÔNG tự duyệt GATE 01 khi promote — chờ Owner phê duyệt chính thức."
         },
         {
-          "at": "2026-12-26T09:23:52.541Z",
-          "message": "Thử lại lần 1/3 (idempotency: wf-my47pqnd-e34b)."
-        },
-        {
-          "at": "2026-12-26T09:23:52.552Z",
-          "message": "Thử lại lần 2/3 (idempotency: wf-my47pqnd-e34b)."
-        },
-        {
-          "at": "2026-12-26T09:23:52.566Z",
-          "message": "Thử lại lần 3/3 (idempotency: wf-my47pqnd-e34b)."
-        },
-        {
-          "at": "2026-12-26T09:23:52.585Z",
-          "message": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn."
+          "at": "2026-12-26T09:39:32.750Z",
+          "message": "Đã xác minh bằng chứng HTTPS (https://github.com/taminhnghia/TIM-TECH-HUB/actions/runs/51926893705) bởi owner@tim.demo."
         }
       ],
-      "simulated": true,
+      "simulated": false,
       "createdBy": "owner@tim.demo",
-      "updatedAt": "2026-12-26T09:23:52.585Z"
+      "updatedAt": "2026-12-26T09:39:32.750Z",
+      "outputHash": "sha256:db768848a4d43d10"
     },
     {
       "id": "wf-1",
@@ -9860,6 +10115,30 @@
     }
   ],
   "approvalGates": [
+    {
+      "id": "gate-my489w4k-ywmc",
+      "gateCode": "GATE_01",
+      "projectId": "prj-my489w4k-a55l",
+      "blueprintId": "bp-seed-v3-roar-p11",
+      "workflowId": "wf-my489w4k-r8hv",
+      "revision": 1,
+      "revisionHash": "sha256:74e11ba25eec5d98",
+      "title": "GATE 01 – Phê duyệt phạm vi ROAR-P11",
+      "scopeSummary": "Blueprint mẫu V3.0 Customer Zero cho luồng điều phối nội dung P11 (RWA001, RWA002, RWM012) từ kho Drive ROAR qua SOCIVI.",
+      "ownerOnly": true,
+      "status": "approved",
+      "checklist": [
+        "Xác nhận mục tiêu, thị trường & tiêu chí nghiệm thu",
+        "Không trùng lặp repository/Drive folder hiện có",
+        "Chấp thuận tạo SMP01 cho revision này"
+      ],
+      "requestedBy": "owner@tim.demo",
+      "requestedAt": "2026-12-26T09:39:32.708Z",
+      "decidedBy": "owner@tim.demo",
+      "decidedAt": "2026-12-26T09:39:32.736Z",
+      "decisionNote": "Human Owner scope review",
+      "immutableApproved": true
+    },
     {
       "id": "gate-1",
       "gateCode": "GATE_01",
@@ -11231,6 +11510,6 @@
   "meta": {
     "initializedAt": "2026-12-25T04:30:00.000Z",
     "mode": "experience_demo",
-    "schemaVersion": "2.2.0"
+    "schemaVersion": "3.0.0"
   }
 }

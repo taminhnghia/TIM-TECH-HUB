@@ -1,5 +1,19 @@
 # CHANGELOG.md
 
+## V3.0.0 (2026-12-26) — Customer Zero | One Command to Verified Production
+
+### P0 Defects Fixed
+- **Blueprint Promote (`server.ts`)**: Removed automatic `GATE_01` approval on `/api/factory/blueprints/:id/promote`. Promotion now links `projectId`, `workflowId`, `revision`, and `sha256` `revisionHash`, leaves `GATE_01` `pending`, and pauses the workflow at step 1 (`NEEDS_APPROVAL`).
+- **Revision-Bound Immutable Approvals**: Replaced simple gate lookup with `checkGateApproval()` verifying `gateCode`, `projectId`, `workflowId`, `revision`/`revisionHash`, and non-AI human approver (`409 STALE_GATE_APPROVAL` on mismatch). Approved gates are now immutable (`409 IMMUTABLE_APPROVAL`).
+- **No Fake Completion by Step Index**: Reaching the last workflow step now sets `awaiting_verification` (`WAITING`), requiring explicit `action: 'verify'` with a valid HTTPS `evidenceUrl` (CI run / PR / Preview URL) before marking `VERIFIED` / `COMPLETED`.
+- **Honest Iteration Telemetry**: Removed hardcoded fake `costUsd: 2.4` and `tokens: 79200` from `/api/factory/iterations/:id/step`; records `null` with `costStatus: 'NOT_AVAILABLE'` unless real telemetry is provided.
+
+### Added
+- **Customer Zero Home (`OverviewView.tsx`)**: Added 5-pillar V3 quick bar (`Tổng quan` / `Dự án` / `Công việc AI` / `Nội dung & truyền thông` / `Cấu hình quản trị`), prompt copy `"Bạn muốn xây dựng/vận hành dự án gì?"`, and live computed workflow bucket counts (`GET /api/v3/customer-zero/summary`).
+- **Project Drive Registry (`DriveRegistryView.tsx`, `/api/v3/drive-registry`)**: Mapped TIM's 3 real Google Drive/Sheets URLs, 8 logical folders (`01 Research & Blueprint` → `08 Content Social`), and duplicate-ID protection (`409 DUPLICATE_DRIVE_MAPPING`).
+- **SOCIVI Orchestrator (`SociviOrchestratorView.tsx`, `/api/v3/socivi`)**: Orchestrator-only contract for pilot **ROAR P11** (`RWA001` locked reference, `RWA002`, `RWM012`), `2–5` slots/day ICT, Dot `150/day` render quota (reserving `150` separately for TIM), `HOLD` guard (`409 PACKAGE_ON_HOLD`), and duplicate `contentCode + revision` block (`409`).
+- **Brand Assets**: Added vector `/public/logo.svg`, `/public/favicon.svg`, `/public/site.webmanifest`, Owner avatar, and OpenGraph thumbnail metadata.
+
 ## V2.2.0 (2026-12-26) — SMP04 Autonomous Software Factory & Production Readiness
 
 ### Security & Access Control
