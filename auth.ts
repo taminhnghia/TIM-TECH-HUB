@@ -109,12 +109,83 @@ export function extractBearerToken(req: Request): string | null {
 
 /**
  * Checks whether the resolved actor has access to a given projectId.
- * Owners and administrators bypass scoped project allowlists.
+ * - Owners and administrators bypass scoped project allowlists.
+ * - In Experience Demo Mode (`isDemoPreview === true`), demo browsing is permitted.
+ * - In Production/JWT mode (`!isDemoPreview`), non-privileged actors are DEFAULT DENY
+ *   unless `projectId` is explicitly listed in `app_metadata.allowed_projects`.
  */
-export function hasProjectAccess(actor: ResolvedActor, projectId: string): boolean {
+export function hasProjectAccess(actor: ResolvedActor, projectId: string | null | undefined): boolean {
   if (actor.role === 'owner' || actor.role === 'administrator') return true;
-  if (!actor.allowedProjects) return true;
+  if (actor.isDemoPreview) return true;
+  if (!projectId) return false;
+  if (!actor.allowedProjects || actor.allowedProjects.length === 0) return false;
   return actor.allowedProjects.includes(projectId);
+}
+
+/**
+ * Filters ALL project-scoped collections (not only `projects`) so scoped users
+ * cannot read repositories, deployments, prompts, workflows, approvals, AI tasks,
+ * or audit entries belonging to unauthorized projects.
+ */
+export function filterStoreByProjectScope<
+  T extends {
+    projects: Array<{ id: string }>;
+    projectRepositoryLinks: Array<{ projectId: string; repositoryId: string }>;
+    repositories: Array<{ id: string }>;
+    deployments: Array<{ projectId?: string | null }>;
+    domains: Array<{ projectId?: string | null }>;
+    projectServices: Array<{ projectId: string }>;
+    prompts: Array<{ projectId?: string | null }>;
+    promptVersions: Array<{ projectId?: string | null }>;
+    knowledgeBase: Array<{ projectId?: string | null }>;
+    durableWorkflows: Array<{ projectId?: string | null }>;
+    approvals: Array<{ projectId?: string | null }>;
+    approvalGates: Array<{ projectId?: string | null }>;
+    aiTasks: Array<{ projectId?: string | null }>;
+    testRuns: Array<{ projectId?: string | null }>;
+    envVars: Array<{ projectId?: string | null }>;
+    iterationRuns: Array<{ projectId: string }>;
+    releases: Array<{ projectId: string }>;
+    improvements: Array<{ projectId: string }>;
+    factoryBlueprints: Array<{ linkedProjectId?: string | null }>;
+    auditLogs: Array<{ resourceType: string; resourceId?: string | null }>;
+  }
+>(store: T, actor: ResolvedActor): T {
+  if (actor.role === 'owner' || actor.role === 'administrator' || actor.isDemoPreview) {
+    return store;
+  }
+  const allowedProjects = store.projects.filter((p) => hasProjectAccess(actor, p.id));
+  const allowedProjectIds = new Set(allowedProjects.map((p) => p.id));
+  const allowedLinks = store.projectRepositoryLinks.filter((l) => allowedProjectIds.has(l.projectId));
+  const allowedRepoIds = new Set(allowedLinks.map((l) => l.repositoryId));
+
+  return {
+    ...store,
+    projects: allowedProjects,
+    projectRepositoryLinks: allowedLinks,
+    repositories: store.repositories.filter((r) => allowedRepoIds.has(r.id)),
+    deployments: store.deployments.filter((d) => d.projectId && allowedProjectIds.has(d.projectId)),
+    domains: store.domains.filter((d) => d.projectId && allowedProjectIds.has(d.projectId)),
+    projectServices: store.projectServices.filter((s) => allowedProjectIds.has(s.projectId)),
+    prompts: store.prompts.filter((p) => p.projectId && allowedProjectIds.has(p.projectId)),
+    promptVersions: store.promptVersions.filter((p) => p.projectId && allowedProjectIds.has(p.projectId)),
+    knowledgeBase: store.knowledgeBase.filter((k) => k.projectId && allowedProjectIds.has(k.projectId)),
+    durableWorkflows: store.durableWorkflows.filter((w) => w.projectId && allowedProjectIds.has(w.projectId)),
+    approvals: store.approvals.filter((a) => a.projectId && allowedProjectIds.has(a.projectId)),
+    approvalGates: store.approvalGates.filter((g) => g.projectId && allowedProjectIds.has(g.projectId)),
+    aiTasks: store.aiTasks.filter((t) => t.projectId && allowedProjectIds.has(t.projectId)),
+    testRuns: store.testRuns.filter((t) => t.projectId && allowedProjectIds.has(t.projectId)),
+    envVars: store.envVars.filter((e) => e.projectId && allowedProjectIds.has(e.projectId)),
+    iterationRuns: store.iterationRuns.filter((r) => allowedProjectIds.has(r.projectId)),
+    releases: store.releases.filter((r) => allowedProjectIds.has(r.projectId)),
+    improvements: store.improvements.filter((i) => allowedProjectIds.has(i.projectId)),
+    factoryBlueprints: store.factoryBlueprints.filter(
+      (b) => b.linkedProjectId && allowedProjectIds.has(b.linkedProjectId)
+    ),
+    auditLogs: store.auditLogs.filter(
+      (a) => a.resourceType === 'project' && a.resourceId && allowedProjectIds.has(a.resourceId)
+    ),
+  };
 }
 
 /**

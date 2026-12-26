@@ -149,8 +149,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-white">
                 {tr(
                   lang,
-                  'TIM TECH HUB V2.1.0 · AI Software Factory',
-                  'TIM TECH HUB V2.1.0 · AI Software Factory'
+                  'TIM TECH HUB V2.2.0 · AI Software Factory',
+                  'TIM TECH HUB V2.2.0 · AI Software Factory'
                 )}
               </h1>
             </div>

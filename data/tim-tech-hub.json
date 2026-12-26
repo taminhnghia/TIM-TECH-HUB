@@ -8518,16 +8518,68 @@
   "acceptanceReports": [],
   "auditLogs": [
     {
-      "id": "aud-my30ig1o-452r",
-      "timestamp": "2026-12-25T13:14:28.668Z",
+      "id": "aud-my46y7ws-eoxp",
+      "timestamp": "2026-12-26T09:02:28.492Z",
       "actor": "owner@tim.demo",
       "role": "owner",
-      "action": "system.demo_reset",
-      "resourceType": "system",
-      "resourceId": "tim-tech-hub",
-      "resourceName": "TIM TECH HUB",
-      "detail": "Đặt lại dữ liệu demo cô lập về trạng thái ban đầu (44 hồ sơ TIM001–TIM044, 17 dịch vụ, 100 phân hệ V1.0).",
+      "action": "workflow.retry_limit_reached",
+      "resourceType": "workflow",
+      "resourceId": "wf-my46y7tj-msnw",
+      "resourceName": "SMP04 Gate Test",
+      "detail": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn.",
       "severity": "warning",
+      "simulated": true
+    },
+    {
+      "id": "aud-my46y7wg-meau",
+      "timestamp": "2026-12-26T09:02:28.480Z",
+      "actor": "owner@tim.demo",
+      "role": "owner",
+      "action": "workflow.retry",
+      "resourceType": "workflow",
+      "resourceId": "wf-my46y7tj-msnw",
+      "resourceName": "SMP04 Gate Test",
+      "detail": "Thử lại lần 3/3 (idempotency: wf-my46y7tj-1f9a).",
+      "severity": "info",
+      "simulated": true
+    },
+    {
+      "id": "aud-my46y7uv-sjfu",
+      "timestamp": "2026-12-26T09:02:28.423Z",
+      "actor": "owner@tim.demo",
+      "role": "owner",
+      "action": "workflow.retry",
+      "resourceType": "workflow",
+      "resourceId": "wf-my46y7tj-msnw",
+      "resourceName": "SMP04 Gate Test",
+      "detail": "Thử lại lần 2/3 (idempotency: wf-my46y7tj-1f9a).",
+      "severity": "info",
+      "simulated": true
+    },
+    {
+      "id": "aud-my46y7uk-rzct",
+      "timestamp": "2026-12-26T09:02:28.412Z",
+      "actor": "owner@tim.demo",
+      "role": "owner",
+      "action": "workflow.retry",
+      "resourceType": "workflow",
+      "resourceId": "wf-my46y7tj-msnw",
+      "resourceName": "SMP04 Gate Test",
+      "detail": "Thử lại lần 1/3 (idempotency: wf-my46y7tj-1f9a).",
+      "severity": "info",
+      "simulated": true
+    },
+    {
+      "id": "aud-my46y7ty-q5qw",
+      "timestamp": "2026-12-26T09:02:28.390Z",
+      "actor": "owner@tim.demo",
+      "role": "owner",
+      "action": "workflow.advance",
+      "resourceType": "workflow",
+      "resourceId": "wf-my46y7tj-msnw",
+      "resourceName": "SMP04 Gate Test",
+      "detail": "Dừng tại GATE 01 chờ phê duyệt con người.",
+      "severity": "info",
       "simulated": true
     },
     {
@@ -9455,6 +9507,40 @@
       "tokenUsage": 19000,
       "lastTask": "Cập nhật tài liệu SOP Gate 01–04",
       "lastRunAt": "2026-12-25T04:30:00.000Z"
+    },
+    {
+      "id": "agt-release",
+      "name": "Release Manager Agent",
+      "nameEn": "Release Manager Agent",
+      "specialty": "release",
+      "mission": "Kiểm tra checklist phát hành, changelog, tag phiên bản và kế hoạch rollback trước GATE 04.",
+      "permissionScope": "Prepare release manifest · No prod deploy without Owner",
+      "inputs": "Test report + Gate 03",
+      "outputs": "Release Checklist & Rollback Manifest",
+      "status": "ready",
+      "enabled": true,
+      "budgetUsd": 8,
+      "spentUsd": 0,
+      "tokenUsage": 0,
+      "lastTask": "Chuẩn bị checklist phát hành V2.0.0",
+      "lastRunAt": "2026-12-25T04:30:00.000Z"
+    },
+    {
+      "id": "agt-compliance",
+      "name": "Compliance & Audit Agent",
+      "nameEn": "Compliance & Audit Agent",
+      "specialty": "compliance",
+      "mission": "Rà soát chính sách quyền riêng tư, dấu vết kiểm toán, phân tách môi trường và chuẩn RLS.",
+      "permissionScope": "Read-only audit metadata · Zero secret access",
+      "inputs": "Audit logs + RLS schema",
+      "outputs": "Compliance Report & Risk Notes",
+      "status": "ready",
+      "enabled": true,
+      "budgetUsd": 8,
+      "spentUsd": 0,
+      "tokenUsage": 0,
+      "lastTask": "Kiểm tra chính sách khóa x-tim-role ở chế độ Production",
+      "lastRunAt": "2026-12-25T04:30:00.000Z"
     }
   ],
   "knowledgeBase": [
@@ -9578,6 +9664,17 @@
       "lastCheckMessage": null
     },
     {
+      "id": "gw-anthropic",
+      "name": "Anthropic Claude API",
+      "kind": "llm_api",
+      "status": "not_connected",
+      "apiCapable": true,
+      "endpointNote": "Chưa cấu hình khóa phía máy chủ ANTHROPIC_API_KEY.",
+      "handoffGuide": "Lưu ANTHROPIC_API_KEY ở backend Secrets (Vercel / .env) khi cần điều phối đa mô hình.",
+      "lastCheckedAt": null,
+      "lastCheckMessage": null
+    },
+    {
       "id": "gw-aistudio",
       "name": "Google AI Studio",
       "kind": "studio_workspace",
@@ -9639,6 +9736,57 @@
     }
   ],
   "durableWorkflows": [
+    {
+      "id": "wf-my46y7tj-msnw",
+      "projectId": "prj-unapproved-test",
+      "title": "SMP04 Gate Test",
+      "pipeline": [
+        "Requirements",
+        "GATE 01",
+        "Prompt Engine",
+        "Dev Build",
+        "Preview Test",
+        "GATE 02",
+        "GATE 03",
+        "GATE 04"
+      ],
+      "currentStep": 1,
+      "status": "failed",
+      "checkpointNote": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn.",
+      "idempotencyKey": "wf-my46y7tj-1f9a",
+      "retryCount": 3,
+      "maxRetries": 3,
+      "timeoutSec": 300,
+      "logs": [
+        {
+          "at": "2026-12-26T09:02:28.375Z",
+          "message": "Khởi tạo quy trình \"SMP04 Gate Test\"."
+        },
+        {
+          "at": "2026-12-26T09:02:28.387Z",
+          "message": "Tiến tới bước 2/8: GATE 01."
+        },
+        {
+          "at": "2026-12-26T09:02:28.409Z",
+          "message": "Thử lại lần 1/3 (idempotency: wf-my46y7tj-1f9a)."
+        },
+        {
+          "at": "2026-12-26T09:02:28.420Z",
+          "message": "Thử lại lần 2/3 (idempotency: wf-my46y7tj-1f9a)."
+        },
+        {
+          "at": "2026-12-26T09:02:28.477Z",
+          "message": "Thử lại lần 3/3 (idempotency: wf-my46y7tj-1f9a)."
+        },
+        {
+          "at": "2026-12-26T09:02:28.489Z",
+          "message": "Đã chạm giới hạn thử lại (3/3). Dừng an toàn."
+        }
+      ],
+      "simulated": true,
+      "createdBy": "owner@tim.demo",
+      "updatedAt": "2026-12-26T09:02:28.489Z"
+    },
     {
       "id": "wf-1",
       "projectId": "prj-roar",
@@ -11083,6 +11231,6 @@
   "meta": {
     "initializedAt": "2026-12-25T04:30:00.000Z",
     "mode": "experience_demo",
-    "schemaVersion": "1.4.0"
+    "schemaVersion": "2.2.0"
   }
 }

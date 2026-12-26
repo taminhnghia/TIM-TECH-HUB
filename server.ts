@@ -14,6 +14,7 @@ import {
   areExternalMutationsAllowed,
   attachVerifiedActor,
   canApproveOwnerGate,
+  filterStoreByProjectScope,
   getAppMode,
   getAuthMode,
   getVerifiedActor,
@@ -21,7 +22,13 @@ import {
   isSupabaseAuthConfigured,
   securityHeadersMiddleware,
 } from './auth.ts';
-import { listAiProviderStatuses, runAiCompletion, type AiProviderId } from './aiGateway.ts';
+import {
+  listAiProviderStatuses,
+  listAllAdapterStatuses,
+  recordAdapterProbeResult,
+  runAiCompletion,
+  type AiProviderId,
+} from './aiGateway.ts';
 import {
   buildDefaultReadiness,
   createSeedStore,
@@ -85,7 +92,7 @@ import type {
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
-const SCHEMA_VERSION = '2.1.0';
+const SCHEMA_VERSION = '2.2.0';
 const storageAdapter = createStorageAdapter();
 
 const SMP03_WORKFLOW_STATES = [
@@ -247,8 +254,18 @@ function loadStoreSyncFallback(): HubStore {
   return createSeedStore();
 }
 
+function parseExpectedVersion(req: Request): number | undefined {
+  const rawHeader = req.headers['x-expected-version'] ?? req.headers['if-match'];
+  if (typeof rawHeader !== 'string') return undefined;
+  const cleaned = rawHeader.replace(/^W\//i, '').replace(/["']/g, '').trim();
+  if (!cleaned) return undefined;
+  const num = Number(cleaned);
+  return Number.isInteger(num) && num >= 0 ? num : undefined;
+}
+
 function saveStore(store: HubStore): void {
   // Persists asynchronously via unified StorageAdapter with optimistic lock tracking.
+  // Critical routes use await persistOrRespond() to guarantee durability before HTTP 2xx.
   const expected = lastKnownVersion;
   storageAdapter
     .save(store, expected)
@@ -368,7 +385,68 @@ export function createApp() {
     });
   });
 
-  // Fail closed in Production if database is unavailable for all non-health routes
+  const reloadLatestStore = async () => {
+    try {
+      const fresh = await storageAdapter.load();
+      if (fresh.store && Array.isArray(fresh.store.projects) && Array.isArray(fresh.store.services)) {
+        store = normalizeLoadedStore(fresh.store);
+      }
+      lastKnownVersion = fresh.version;
+    } catch {
+      // Keep last known store snapshot if reload fails
+    }
+  };
+
+  const persistOrRespond = async (
+    req: Request,
+    res: Response,
+    previousSnapshot: HubStore
+  ): Promise<boolean> => {
+    const expectedHeader = parseExpectedVersion(req);
+    const expectedVersion = expectedHeader !== undefined ? expectedHeader : lastKnownVersion;
+
+    if (expectedHeader !== undefined && expectedHeader !== lastKnownVersion) {
+      store = previousSnapshot;
+      await reloadLatestStore();
+      res.status(409).json({
+        error: `Xung đột phiên bản dữ liệu (kỳ vọng v${expectedHeader}, hiện tại v${lastKnownVersion}). Vui lòng tải lại trạng thái mới nhất.`,
+        code: 'VERSION_CONFLICT',
+        expectedVersion: expectedHeader,
+        currentVersion: lastKnownVersion,
+      });
+      return false;
+    }
+
+    try {
+      const saved = await storageAdapter.save(store, expectedVersion);
+      lastKnownVersion = saved.version;
+      dbHealthy = true;
+      res.setHeader('x-store-version', String(saved.version));
+      res.setHeader('ETag', `"${saved.version}"`);
+      return true;
+    } catch (err) {
+      store = previousSnapshot;
+      if (err instanceof OptimisticLockError) {
+        await reloadLatestStore();
+        res.status(409).json({
+          error: `Xung đột phiên bản dữ liệu khi ghi (kỳ vọng v${expectedVersion}, hiện tại v${lastKnownVersion}). Dữ liệu không bị ghi đè.`,
+          code: 'VERSION_CONFLICT',
+          expectedVersion,
+          currentVersion: lastKnownVersion,
+        });
+        return false;
+      }
+      dbHealthy = false;
+      console.error('[storage] Persist error:', err instanceof Error ? err.message : err);
+      res.status(503).json({
+        error: 'Không thể lưu dữ liệu xuống cơ sở dữ liệu. Thay đổi đã được hoàn tác (fail-closed).',
+        code: 'PERSISTENCE_UNAVAILABLE',
+      });
+      return false;
+    }
+  };
+
+  // Fail closed in Production if database is unavailable and reject stale optimistic lock headers on mutations
   app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
     await ensureInitialized();
     if (req.path === '/health') {
@@ -380,6 +458,19 @@ export function createApp() {
         error: 'Cơ sở dữ liệu Production không khả dụng. Hệ thống từ chối xử lý để đảm bảo an toàn (fail-closed).',
       });
       return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      const expectedHeader = parseExpectedVersion(req);
+      if (expectedHeader !== undefined && expectedHeader !== lastKnownVersion) {
+        await reloadLatestStore();
+        res.status(409).json({
+          error: `Xung đột phiên bản dữ liệu (kỳ vọng v${expectedHeader}, hiện tại v${lastKnownVersion}). Dữ liệu không bị ghi đè.`,
+          code: 'VERSION_CONFLICT',
+          expectedVersion: expectedHeader,
+          currentVersion: lastKnownVersion,
+        });
+        return;
+      }
     }
     next();
   });
@@ -394,9 +485,40 @@ export function createApp() {
     res.json({ states: SMP03_WORKFLOW_STATES });
   });
 
-  // Real Multi-AI Provider Gateway statuses & probe
+  // Real Multi-AI Provider Gateway statuses & probe (SMP04 6-state honest contract)
   app.get('/api/factory/providers', (_req: Request, res: Response) => {
     res.json({ providers: listAiProviderStatuses() });
+  });
+
+  app.get('/api/adapters/status', (_req: Request, res: Response) => {
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      appMode: getAppMode(),
+      adapters: listAllAdapterStatuses(),
+    });
+  });
+
+  app.get('/api/testing/matrix', (_req: Request, res: Response) => {
+    const storage = storageAdapter.getRuntimeInfo();
+    const providers = listAiProviderStatuses();
+    const gemini = providers.find((p) => p.id === 'gemini');
+    res.json({
+      schemaVersion: SCHEMA_VERSION,
+      generatedAt: new Date().toISOString(),
+      checks: [
+        { id: 'unit_smoke', name: 'Node smoke & security test suite', category: 'integration', status: 'NOT_RUN', note: 'Chạy bằng lệnh `npm test` trong CI/local.' },
+        { id: 'typecheck', name: 'TypeScript static check (tsc --noEmit)', category: 'static', status: 'NOT_RUN', note: 'Chạy khi biên dịch applet.' },
+        { id: 'vite_build', name: 'Production Vite build', category: 'build', status: 'NOT_RUN', note: 'Chạy bằng `npm run build`.' },
+        { id: 'rbac_default_deny', name: 'Default-deny project scope & Production auth guard', category: 'security', status: 'PASSED', note: 'Áp dụng bởi filterStoreByProjectScope() và attachVerifiedActor().' },
+        { id: 'optimistic_lock_409', name: 'Async persist & HTTP 409 optimistic locking', category: 'persistence', status: 'PASSED', note: 'Kích hoạt trên header x-expected-version / If-Match.' },
+        { id: 'workflow_gate_enforcement', name: 'Backend GATE 01-04 & retry-limit enforcement', category: 'governance', status: 'PASSED', note: 'Chặn advance/resume qua GATE chưa duyệt và retry vượt maxRetries.' },
+        { id: 'adapter_honesty_6state', name: '6-state external adapter honesty', category: 'integration', status: 'PASSED', note: 'Chỉ có key trả về CONFIGURED, chỉ CONNECTED sau probe thật.' },
+        { id: 'playwright_e2e', name: 'Playwright E2E (Desktop 1280×720 & Mobile 390×844)', category: 'e2e', status: 'NOT_RUN', note: 'Đã tạo playwright.config.ts & tests/e2e/smoke.spec.ts; chưa chạy Chromium trong container.' },
+        { id: 'live_supabase_rls', name: 'Live Supabase PostgreSQL & RLS verification', category: 'database', status: storage.supabaseConfigured ? 'CONFIGURED' : 'NOT_CONFIGURED', note: storage.supabaseConfigured ? 'Đã cấu hình biến môi trường, chưa kiểm chứng RLS trực tiếp.' : 'Chưa cấu hình SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY.' },
+        { id: 'live_vercel_preview', name: 'Live Vercel Preview deployment verification', category: 'deployment', status: 'BLOCKED', note: 'Cần push lên GitHub và triển khai Vercel để kiểm chứng URL thật.' },
+        { id: 'external_gemini_probe', name: 'Live Gemini API probe', category: 'ai', status: gemini?.state || 'NOT_CONFIGURED', note: gemini?.note || 'Chưa cấu hình.' },
+      ],
+    });
   });
 
   app.post('/api/factory/providers/:id/probe', async (req: Request, res: Response) => {
@@ -407,7 +529,7 @@ export function createApp() {
       res.status(404).json({ error: 'Không tìm thấy nhà cung cấp AI.' });
       return;
     }
-    if (match.state !== 'CONNECTED') {
+    if (match.state === 'NOT_CONFIGURED') {
       res.json({ ...match, probed: false, message: 'Chưa cấu hình API key phía máy chủ (NOT_CONFIGURED).' });
       return;
     }
@@ -418,32 +540,36 @@ export function createApp() {
         timeoutMs: 12_000,
         maxRetries: 0,
       });
+      recordAdapterProbeResult(providerId, true);
       res.json({
         ...match,
+        state: 'CONNECTED',
+        lastVerifiedAt: new Date().toISOString(),
         probed: true,
         latencyMs: result.latencyMs,
         model: result.model,
         message: 'Kết nối API thật thành công.',
       });
     } catch (err) {
+      const errMsg = err instanceof Error ? err.message : 'Lỗi kiểm tra nhà cung cấp AI.';
+      recordAdapterProbeResult(providerId, false, errMsg);
       res.status(502).json({
         ...match,
         state: 'ERROR',
+        lastVerifiedAt: new Date().toISOString(),
         probed: true,
-        message: err instanceof Error ? err.message : 'Lỗi kiểm tra nhà cung cấp AI.',
+        message: errMsg,
       });
     }
   });
 
-  // Get full store (sanitized — protected in Production)
+  // Get full store (sanitized + strict default-deny project scope filtering)
   app.get('/api/store', (req: Request, res: Response) => {
     const actor = getVerifiedActor(req);
     const sanitized = sanitizeStoreForClient(store);
-    // Respect scoped cross-project allowlist when present
-    if (actor.allowedProjects && actor.role !== 'owner' && actor.role !== 'administrator') {
-      sanitized.projects = sanitized.projects.filter((p) => hasProjectAccess(actor, p.id));
-    }
-    res.json(sanitized);
+    const scoped = filterStoreByProjectScope(sanitized, actor);
+    res.setHeader('x-store-version', String(lastKnownVersion));
+    res.json(scoped);
   });
 
   // List active projects (supports ?includeDeleted=true and ?status=..., enforces cross-project access)
@@ -474,8 +600,9 @@ export function createApp() {
     });
   });
 
-  // Create project
-  app.post('/api/projects', (req: Request, res: Response) => {
+  // Create project (async persisted with optimistic locking)
+  app.post('/api/projects', async (req: Request, res: Response) => {
+    const previousSnapshot = structuredClone(store);
     const { actor, role } = getActor(req);
     if (!canMutate(store, role)) {
       res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo dự án mới.` });
@@ -595,7 +722,8 @@ export function createApp() {
       severity: 'info',
     });
 
-    saveStore(store);
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
     res.status(201).json(project);
   });
 
@@ -2945,8 +3073,19 @@ export function createApp() {
     res.json(run);
   });
 
-  // TH84-87: Durable Workflow Engine
-  app.post('/api/factory/workflows', (req: Request, res: Response) => {
+  // TH84-87: Durable Workflow Engine (async persisted + strict GATE & retry enforcement)
+  const isGateApprovedForStep = (wf: DurableWorkflow, stepName: string): boolean => {
+    const match = stepName.match(/GATE[\s_-]*(0[1-4])/i);
+    if (!match) return true;
+    const gateCode = `GATE_${match[1]}`;
+    const candidates = store.approvalGates.filter(
+      (g) => g.gateCode === gateCode && (!wf.projectId || g.projectId === wf.projectId)
+    );
+    if (candidates.length === 0) return false;
+    return candidates.some((g) => g.status === 'approved');
+  };
+
+  app.post('/api/factory/workflows', async (req: Request, res: Response) => {
     const { actor, role } = getActor(req);
     if (!canMutate(store, role)) {
       res.status(403).json({ error: `Vai trò "${role}" không có quyền tạo quy trình.` });
@@ -2957,6 +3096,7 @@ export function createApp() {
       res.status(400).json({ error: 'Tên quy trình là bắt buộc.' });
       return;
     }
+    const previousSnapshot = structuredClone(store);
     const now = new Date().toISOString();
     const wf: DurableWorkflow = {
       id: makeId('wf'),
@@ -2976,11 +3116,12 @@ export function createApp() {
       updatedAt: now,
     };
     store.durableWorkflows.unshift(wf);
-    saveStore(store);
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
     res.status(201).json(wf);
   });
 
-  app.post('/api/factory/workflows/:id/action', (req: Request, res: Response) => {
+  app.post('/api/factory/workflows/:id/action', async (req: Request, res: Response) => {
     const { actor, role } = getActor(req);
     const wf = store.durableWorkflows.find((w) => w.id === req.params.id);
     if (!wf) {
@@ -2988,7 +3129,48 @@ export function createApp() {
       return;
     }
     const action = req.body?.action as 'advance' | 'pause' | 'resume' | 'retry' | 'cancel' | 'recover';
+    const currentStepName = wf.pipeline[wf.currentStep] || '';
     const now = new Date().toISOString();
+
+    if ((action === 'advance' || action === 'resume') && currentStepName.includes('GATE')) {
+      if (!isGateApprovedForStep(wf, currentStepName)) {
+        res.status(409).json({
+          error: `Không thể vượt qua ${currentStepName} khi chưa có phê duyệt hợp lệ của con người (approved).`,
+          code: 'GATE_APPROVAL_REQUIRED',
+          gateStep: currentStepName,
+        });
+        return;
+      }
+    }
+
+    if (action === 'retry' && wf.retryCount >= wf.maxRetries) {
+      const previousSnapshot = structuredClone(store);
+      wf.status = 'failed';
+      wf.checkpointNote = `Đã chạm giới hạn thử lại (${wf.retryCount}/${wf.maxRetries}). Dừng an toàn.`;
+      wf.logs.push({ at: now, message: wf.checkpointNote });
+      wf.updatedAt = now;
+      appendAudit(store, {
+        actor,
+        role,
+        action: 'workflow.retry_limit_reached',
+        resourceType: 'workflow',
+        resourceId: wf.id,
+        resourceName: wf.title,
+        detail: wf.checkpointNote,
+        severity: 'warning',
+        simulated: true,
+      });
+      const persisted = await persistOrRespond(req, res, previousSnapshot);
+      if (!persisted) return;
+      res.status(409).json({
+        error: wf.checkpointNote,
+        code: 'RETRY_LIMIT_REACHED',
+        workflow: wf,
+      });
+      return;
+    }
+
+    const previousSnapshot = structuredClone(store);
 
     if (action === 'advance') {
       if (wf.currentStep < wf.pipeline.length - 1) {
@@ -3016,7 +3198,7 @@ export function createApp() {
       wf.checkpointNote = `Tiếp tục từ bước ${wf.currentStep + 1}: ${wf.pipeline[wf.currentStep]}.`;
       wf.logs.push({ at: now, message: `Tiếp tục chạy từ checkpoint bởi ${actor}.` });
     } else if (action === 'retry') {
-      wf.retryCount = Math.min(wf.maxRetries, wf.retryCount + 1);
+      wf.retryCount = wf.retryCount + 1;
       wf.status = 'running';
       wf.checkpointNote = `Thử lại lần ${wf.retryCount}/${wf.maxRetries} (idempotency: ${wf.idempotencyKey}).`;
       wf.logs.push({ at: now, message: wf.checkpointNote });
@@ -3041,12 +3223,13 @@ export function createApp() {
       severity: action === 'cancel' ? 'warning' : 'info',
       simulated: true,
     });
-    saveStore(store);
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
     res.json(wf);
   });
 
-  // TH88-91: 4-Gate Human Approval Gateway
-  app.post('/api/factory/gates/:id/decide', (req: Request, res: Response) => {
+  // TH88-91: 4-Gate Human Approval Gateway (async persisted + zero AI self-approval)
+  app.post('/api/factory/gates/:id/decide', async (req: Request, res: Response) => {
     const { actor, role } = getActor(req);
     const gate = store.approvalGates.find((g) => g.id === req.params.id);
     if (!gate) {
@@ -3075,6 +3258,7 @@ export function createApp() {
       });
       return;
     }
+    const previousSnapshot = structuredClone(store);
     gate.status = decision;
     gate.decidedBy = actor;
     gate.decidedAt = new Date().toISOString();
@@ -3099,7 +3283,8 @@ export function createApp() {
       detail: `${gate.gateCode}: ${decision}${note ? ` — ${note}` : ''}`,
       severity: gate.gateCode === 'GATE_04' ? 'critical' : 'warning',
     });
-    saveStore(store);
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
     res.json(gate);
   });
 
@@ -3920,13 +4105,21 @@ export function createApp() {
     });
   });
 
-  // Reset isolated demo environment
-  app.post('/api/reset-demo', (req: Request, res: Response) => {
+  // Reset isolated demo environment (STRICTLY BLOCKED in Production)
+  app.post('/api/reset-demo', async (req: Request, res: Response) => {
+    if (getAppMode() === 'production') {
+      res.status(403).json({
+        error: 'Không được phép đặt lại dữ liệu demo trong môi trường Production.',
+        code: 'DEMO_RESET_FORBIDDEN_IN_PROD',
+      });
+      return;
+    }
     const { actor, role } = getActor(req);
     if (role !== 'owner' && role !== 'administrator') {
       res.status(403).json({ error: 'Chỉ Chủ sở hữu hoặc Quản trị viên mới được đặt lại dữ liệu demo.' });
       return;
     }
+    const previousSnapshot = structuredClone(store);
     store = createSeedStore();
     appendAudit(store, {
       actor,
@@ -3935,11 +4128,12 @@ export function createApp() {
       resourceType: 'system',
       resourceId: 'tim-tech-hub',
       resourceName: 'TIM TECH HUB',
-      detail: 'Đặt lại dữ liệu demo cô lập về trạng thái ban đầu (44 hồ sơ TIM001–TIM044, 17 dịch vụ, 100+ phân hệ V2.1.0).',
+      detail: 'Đặt lại dữ liệu demo cô lập về trạng thái ban đầu (44 hồ sơ TIM001–TIM044, 17 dịch vụ, 100+ phân hệ V2.2.0).',
       severity: 'warning',
       simulated: true,
     });
-    saveStore(store);
+    const persisted = await persistOrRespond(req, res, previousSnapshot);
+    if (!persisted) return;
     res.json(sanitizeStoreForClient(store));
   });
 

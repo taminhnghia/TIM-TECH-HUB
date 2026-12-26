@@ -1,4 +1,4 @@
-# AI_WORKFLOW_GUIDE.md — TIM TECH HUB V2.1.0
+# AI_WORKFLOW_GUIDE.md — TIM TECH HUB V2.2.0
 
 ## One Command Pipeline
 

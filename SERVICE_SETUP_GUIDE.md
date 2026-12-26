@@ -1,4 +1,4 @@
-# SERVICE_SETUP_GUIDE.md — TIM TECH HUB V2.1.0
+# SERVICE_SETUP_GUIDE.md — TIM TECH HUB V2.2.0
 
 Centralized service setup is deferred to the final phase; Experience Mode operates safely with zero external paid API keys.
 

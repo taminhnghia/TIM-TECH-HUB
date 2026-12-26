@@ -1,21 +1,25 @@
-# TEST_REPORT.md — TIM TECH HUB V2.1.0
+# TEST_REPORT.md — TIM TECH HUB V2.2.0
 
-## CI Root Cause Diagnosis
+## Verified Locally (SMP04 V2.2.0)
 
-- Running `npm install --package-lock-only --dry-run` reproduced an exact `ERESOLVE` peer dependency conflict:
-  - `vite@8.4.6` declares `peerOptional esbuild@"^0.27.0 || ^0.28.0"`
-  - `tsx@4.23.16` requires `esbuild: ~0.28.0`
-  - `package.json` pinned stale `esbuild@"^0.25.0"` and lacked a `package-lock.json` (only `bun.lock` existed), causing `npm ci` / `npm install` failures in CI.
-- **Fix**: Upgraded `esbuild` to `^0.28.0` cleanly (no `--force`, no `--legacy-peer-deps`), generated `package-lock.json`, added `"engines": { "node": ">=22.0.0" }`, and updated `.github/workflows/ci.yml` to run `npm ci` on Node 22 with npm cache.
+- **TypeScript (`tsc --noEmit`)**: Verified via `lint_applet`.
+- **Production build (`vite build`)**: Verified via `compile_applet`.
+- **Smoke & Security Suite (`npm test` / `tsx --test tests/smoke.test.mjs`)**: Covers:
+  1. Master seed V2.2.0 (`TIM001`–`TIM044`, 18 AI Agents, Anthropic/OpenAI/Gemini gateways).
+  2. Async storage Vercel ephemeral detection & `OptimisticLockError`.
+  3. Core Experience Mode API endpoints (`/api/health`, `/api/workflow-states`, `/api/factory/providers`, `/api/adapters/status`, `/api/testing/matrix`, JSON `404`).
+  4. **6-state adapter honesty**: key presence → `CONFIGURED` (never `CONNECTED`), `google_ai_studio` → `MANUAL_HANDOFF`.
+  5. **HTTP `409` optimistic locking** on stale `x-expected-version` header (`VERSION_CONFLICT`).
+  6. **Durable workflow `GATE` & retry cap**: blocks `advance`/`resume` past unapproved `GATE 01` (`409 GATE_APPROVAL_REQUIRED`), stops `retry` at `maxRetries` (`409 RETRY_LIMIT_REACHED`, sets `failed`).
+  7. **Production guard**: blocks unauthenticated reads/writes (`401`), blocks `POST /api/reset-demo` unconditionally (`401`/`403`), minimal public `/api/health`.
+  8. **Default-deny `filterStoreByProjectScope()`** across project-scoped collections in JWT mode.
+  9. **AI Agent self-approval block** (`403`).
+  10. **Store sanitization** (never leaks `passcodeHash`/`passcodeSalt`).
+  11. **SMP03-UI 8-group navigation invariants**.
 
-## Verified Local Results
+## Not Yet Run / External Verification Required
 
-- `npm install --package-lock-only`: passed (0 peer conflicts, 0 overrides).
-- `npm run lint` (`tsc --noEmit`): verified cleanly.
-- `npm run build` (`vite build`): verified cleanly (static assets copied to `dist/src/assets/images/`).
-- `npm test` (`tsx --test tests/smoke.test.mjs`): 6/6 tests pass covering V2.1.0 seed, async optimistic locking, 16 workflow states, Multi-AI provider statuses, strict Production `401` on unauthenticated reads & writes, minimal public `/api/health`, AI self-approval block (`403`), and store sanitization.
-
-## Not Yet Verified From This Environment
-
-- Live GitHub Actions run (`taminhnghia/TIM-TECH-HUB`) and live Vercel URL (`https://tim-tech-hub.vercel.app/`) require pushing the updated files and `package-lock.json` to GitHub first.
-- Playwright E2E browser suite is planned for CI once Chromium binaries are enabled on the runner.
+- **Playwright E2E (`playwright.config.ts`, `tests/e2e/smoke.spec.ts`)**: `NOT_RUN` — Chromium binaries are not installed/executed in this sandbox.
+- **Live GitHub Actions CI & Vercel URL (`https://tim-tech-hub.vercel.app/`)**: `BLOCKED` — requires pushing V2.2.0 and `package-lock.json` to GitHub first.
+- **Live Supabase PostgreSQL & RLS**: `NOT_CONFIGURED` — requires setting `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
+- **External AI API live probes (OpenAI, Anthropic, OpenAI-compatible)**: `NOT_CONFIGURED` — only `GEMINI_API_KEY` is present on server; starts as `CONFIGURED` until live-probed.

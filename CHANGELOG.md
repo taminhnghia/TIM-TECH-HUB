@@ -1,5 +1,19 @@
 # CHANGELOG.md
 
+## V2.2.0 (2026-12-26) — SMP04 Autonomous Software Factory & Production Readiness
+
+### Security & Access Control
+- **Default-Deny Project Scope (`auth.ts`)**: `hasProjectAccess()` now denies non-owner/admin actors in `supabase_jwt` / Production mode when `app_metadata.allowed_projects` is missing/empty. Added `filterStoreByProjectScope()` covering all 20 project-scoped collections (including `repositories`, `deployments`, `prompts`, `durableWorkflows`, `approvals`, `approvalGates`, `aiTasks`, and `auditLogs`) and wired it into `GET /api/store`.
+- **Production Demo Reset Guard**: `POST /api/reset-demo` now unconditionally returns HTTP `403` (`DEMO_RESET_FORBIDDEN_IN_PROD`) when `APP_MODE=production`.
+
+### Persistence Engine
+- **Async Confirmed Writes & HTTP `409 Conflict` (`server.ts`)**: Added `persistOrRespond()` with snapshot rollback and optimistic locking check middleware reading `x-expected-version` / `If-Match`. Critical mutations (`POST /api/projects`, `POST /api/factory/workflows`, `POST /api/factory/workflows/:id/action`, `POST /api/factory/gates/:id/decide`, `POST /api/reset-demo`) now `await` storage persistence before returning HTTP 2xx, return `409 VERSION_CONFLICT` and reload latest state on stale writes, and return `503` if persistence fails.
+
+### Governance & Honest Integrations
+- **Backend `GATE 01`–`04` & Retry-Limit Enforcement**: `POST /api/factory/workflows/:id/action` blocks `advance` / `resume` past any unapproved `GATE` step with HTTP `409` (`GATE_APPROVAL_REQUIRED`) and caps `retry` at `maxRetries` (marks workflow `failed`, returns `409 RETRY_LIMIT_REACHED`).
+- **6-State External Adapter Honesty (`aiGateway.ts`)**: `NOT_CONFIGURED | CONFIGURED | CONNECTED | DISCONNECTED | ERROR | MANUAL_HANDOFF`. API key presence yields `CONFIGURED` (never `CONNECTED`) until a live probe succeeds; `google_ai_studio` reports `MANUAL_HANDOFF`. Added `GET /api/adapters/status`.
+- **Honest Testing Matrix & Playwright Scaffold**: Added `GET /api/testing/matrix`, `playwright.config.ts`, and `tests/e2e/smoke.spec.ts` (Desktop `1280×720` & Mobile `390×844`). Playwright browser runs are honestly marked `NOT_RUN` until Chromium runs in CI/local.
+
 ## V2.1.0 (2026-12-25)
 
 ### Fixed

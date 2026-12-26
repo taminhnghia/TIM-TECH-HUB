@@ -1,14 +1,32 @@
 import { GoogleGenAI } from '@google/genai';
 
 export type AiProviderId = 'gemini' | 'openai' | 'anthropic' | 'openai_compatible';
-export type AiProviderState = 'CONNECTED' | 'NOT_CONFIGURED' | 'ERROR';
+export type AdapterStatus =
+  | 'NOT_CONFIGURED'
+  | 'CONFIGURED'
+  | 'CONNECTED'
+  | 'DISCONNECTED'
+  | 'ERROR'
+  | 'MANUAL_HANDOFF';
 
 export interface AiProviderStatus {
   id: AiProviderId;
   name: string;
-  state: AiProviderState;
+  state: AdapterStatus;
   defaultModel: string;
   endpointConfigured: boolean;
+  lastVerifiedAt: string | null;
+  lastError: string | null;
+  note: string;
+}
+
+export interface ExternalAdapterStatus {
+  id: string;
+  name: string;
+  kind: 'ai_api' | 'studio_handoff' | 'git_platform' | 'deploy_platform' | 'database';
+  state: AdapterStatus;
+  keyPresent: boolean;
+  lastVerifiedAt: string | null;
   note: string;
 }
 
@@ -40,50 +58,165 @@ const DEFAULT_MODELS: Record<AiProviderId, string> = {
   openai_compatible: process.env.OPENAI_COMPAT_MODEL || 'default-model',
 };
 
+// Tracks live-verified probe results in memory.
+// Per SMP04 §06: presence of an API key alone ONLY yields CONFIGURED, never CONNECTED.
+const PROBE_VERIFICATIONS = new Map<string, { state: 'CONNECTED' | 'ERROR'; at: string; error?: string }>();
+
+export function recordAdapterProbeResult(id: string, ok: boolean, error?: string): void {
+  PROBE_VERIFICATIONS.set(id, {
+    state: ok ? 'CONNECTED' : 'ERROR',
+    at: new Date().toISOString(),
+    error,
+  });
+}
+
+function resolveKeyedState(id: string, configured: boolean): { state: AdapterStatus; at: string | null; err: string | null } {
+  if (!configured) {
+    return { state: 'NOT_CONFIGURED', at: null, err: null };
+  }
+  const probe = PROBE_VERIFICATIONS.get(id);
+  if (probe) {
+    return { state: probe.state, at: probe.at, err: probe.error || null };
+  }
+  // Key is configured in env, NOT yet live-verified -> honest CONFIGURED state.
+  return { state: 'CONFIGURED', at: null, err: null };
+}
+
 export function listAiProviderStatuses(): AiProviderStatus[] {
   const compatUrl = Boolean(process.env.OPENAI_COMPAT_BASE_URL);
   const compatKey = Boolean(process.env.OPENAI_COMPAT_API_KEY);
-  return [
+
+  const entries: Array<{
+    id: AiProviderId;
+    name: string;
+    configured: boolean;
+    endpointConfigured: boolean;
+    missingNote: string;
+    configuredNote: string;
+  }> = [
     {
       id: 'gemini',
       name: 'Google Gemini API',
-      state: process.env.GEMINI_API_KEY ? 'CONNECTED' : 'NOT_CONFIGURED',
-      defaultModel: DEFAULT_MODELS.gemini,
+      configured: Boolean(process.env.GEMINI_API_KEY),
       endpointConfigured: true,
-      note: process.env.GEMINI_API_KEY
-        ? 'GEMINI_API_KEY sẵn sàng phía máy chủ (không lộ ra trình duyệt).'
-        : 'Chưa cấu hình GEMINI_API_KEY.',
+      missingNote: 'Chưa cấu hình GEMINI_API_KEY phía máy chủ.',
+      configuredNote: 'Đã phát hiện GEMINI_API_KEY phía máy chủ (chưa chạy probe xác minh trực tiếp).',
     },
     {
       id: 'openai',
       name: 'OpenAI API',
-      state: process.env.OPENAI_API_KEY ? 'CONNECTED' : 'NOT_CONFIGURED',
-      defaultModel: DEFAULT_MODELS.openai,
+      configured: Boolean(process.env.OPENAI_API_KEY),
       endpointConfigured: true,
-      note: process.env.OPENAI_API_KEY
-        ? 'OPENAI_API_KEY sẵn sàng phía máy chủ.'
-        : 'Chưa cấu hình OPENAI_API_KEY.',
+      missingNote: 'Chưa cấu hình OPENAI_API_KEY phía máy chủ.',
+      configuredNote: 'Đã phát hiện OPENAI_API_KEY phía máy chủ (chưa chạy probe xác minh trực tiếp).',
     },
     {
       id: 'anthropic',
       name: 'Anthropic Claude API',
-      state: process.env.ANTHROPIC_API_KEY ? 'CONNECTED' : 'NOT_CONFIGURED',
-      defaultModel: DEFAULT_MODELS.anthropic,
+      configured: Boolean(process.env.ANTHROPIC_API_KEY),
       endpointConfigured: true,
-      note: process.env.ANTHROPIC_API_KEY
-        ? 'ANTHROPIC_API_KEY sẵn sàng phía máy chủ.'
-        : 'Chưa cấu hình ANTHROPIC_API_KEY.',
+      missingNote: 'Chưa cấu hình ANTHROPIC_API_KEY phía máy chủ.',
+      configuredNote: 'Đã phát hiện ANTHROPIC_API_KEY phía máy chủ (chưa chạy probe xác minh trực tiếp).',
     },
     {
       id: 'openai_compatible',
       name: 'OpenAI-Compatible Provider',
-      state: compatUrl && compatKey ? 'CONNECTED' : 'NOT_CONFIGURED',
-      defaultModel: DEFAULT_MODELS.openai_compatible,
+      configured: compatUrl && compatKey,
       endpointConfigured: compatUrl,
+      missingNote: 'Chưa cấu hình OPENAI_COMPAT_BASE_URL / OPENAI_COMPAT_API_KEY.',
+      configuredNote: 'Đã cấu hình endpoint & khóa OpenAI-Compatible (chưa chạy probe xác minh trực tiếp).',
+    },
+  ];
+
+  return entries.map((e) => {
+    const resolved = resolveKeyedState(e.id, e.configured);
+    return {
+      id: e.id,
+      name: e.name,
+      state: resolved.state,
+      defaultModel: DEFAULT_MODELS[e.id],
+      endpointConfigured: e.endpointConfigured,
+      lastVerifiedAt: resolved.at,
+      lastError: resolved.err,
       note:
-        compatUrl && compatKey
-          ? 'Đã cấu hình OPENAI_COMPAT_BASE_URL và khóa phía máy chủ.'
-          : 'Chưa cấu hình OPENAI_COMPAT_BASE_URL / OPENAI_COMPAT_API_KEY.',
+        resolved.state === 'CONNECTED'
+          ? `Đã xác minh kết nối trực tiếp lúc ${resolved.at}.`
+          : resolved.state === 'ERROR'
+          ? `Kiểm tra thất bại: ${resolved.err || 'Lỗi kết nối.'}`
+          : resolved.state === 'CONFIGURED'
+          ? e.configuredNote
+          : e.missingNote,
+    };
+  });
+}
+
+export function listAllAdapterStatuses(): ExternalAdapterStatus[] {
+  const aiStatuses = listAiProviderStatuses().map<ExternalAdapterStatus>((p) => ({
+    id: p.id,
+    name: p.name,
+    kind: 'ai_api',
+    state: p.state,
+    keyPresent: p.state !== 'NOT_CONFIGURED',
+    lastVerifiedAt: p.lastVerifiedAt,
+    note: p.note,
+  }));
+
+  const ghConfigured = Boolean(process.env.GITHUB_TOKEN);
+  const gh = resolveKeyedState('github', ghConfigured);
+  const vercelConfigured = Boolean(process.env.VERCEL_TOKEN);
+  const vc = resolveKeyedState('vercel', vercelConfigured);
+  const supaConfigured = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const sb = resolveKeyedState('supabase', supaConfigured);
+
+  return [
+    ...aiStatuses,
+    {
+      id: 'google_ai_studio',
+      name: 'Google AI Studio',
+      kind: 'studio_handoff',
+      state: 'MANUAL_HANDOFF',
+      keyPresent: false,
+      lastVerifiedAt: null,
+      note: 'Chuyển giao thủ công minh bạch: sao chép SMP đã đánh phiên bản để dán vào Google AI Studio.',
+    },
+    {
+      id: 'github',
+      name: 'GitHub API',
+      kind: 'git_platform',
+      state: gh.state,
+      keyPresent: ghConfigured,
+      lastVerifiedAt: gh.at,
+      note: ghConfigured
+        ? gh.state === 'CONNECTED'
+          ? 'Đã xác minh truy cập GitHub API.'
+          : 'Đã có GITHUB_TOKEN phía máy chủ (chưa probe xác minh).'
+        : 'Chưa cấu hình GITHUB_TOKEN (chỉ đọc repository công khai khi chạy Discovery).',
+    },
+    {
+      id: 'vercel',
+      name: 'Vercel API',
+      kind: 'deploy_platform',
+      state: vc.state,
+      keyPresent: vercelConfigured,
+      lastVerifiedAt: vc.at,
+      note: vercelConfigured
+        ? vc.state === 'CONNECTED'
+          ? 'Đã xác minh truy cập Vercel API.'
+          : 'Đã có VERCEL_TOKEN phía máy chủ (chưa probe xác minh).'
+        : 'Chưa cấu hình VERCEL_TOKEN.',
+    },
+    {
+      id: 'supabase',
+      name: 'Supabase PostgreSQL',
+      kind: 'database',
+      state: sb.state,
+      keyPresent: supaConfigured,
+      lastVerifiedAt: sb.at,
+      note: supaConfigured
+        ? sb.state === 'CONNECTED'
+          ? 'Đã xác minh kết nối Supabase PostgreSQL.'
+          : 'Đã cấu hình biến Supabase phía máy chủ (chưa xác minh migration).'
+        : 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY.',
     },
   ];
 }
@@ -130,6 +263,7 @@ export async function runAiCompletion(req: AiCompletionRequest): Promise<AiCompl
         const text = interaction.output_text || '';
         const inputTokens = Math.ceil((req.prompt.length + (req.system?.length || 0)) / 4);
         const outputTokens = Math.ceil(text.length / 4);
+        recordAdapterProbeResult('gemini', true);
         return {
           provider: 'gemini',
           model,
@@ -173,6 +307,7 @@ export async function runAiCompletion(req: AiCompletionRequest): Promise<AiCompl
         const text = json.choices?.[0]?.message?.content || '';
         const inputTokens = json.usage?.prompt_tokens || Math.ceil(req.prompt.length / 4);
         const outputTokens = json.usage?.completion_tokens || Math.ceil(text.length / 4);
+        recordAdapterProbeResult(req.provider, true);
         return {
           provider: req.provider,
           model,
@@ -210,6 +345,7 @@ export async function runAiCompletion(req: AiCompletionRequest): Promise<AiCompl
         const text = json.content?.map((c) => c.text || '').join('') || '';
         const inputTokens = json.usage?.input_tokens || Math.ceil(req.prompt.length / 4);
         const outputTokens = json.usage?.output_tokens || Math.ceil(text.length / 4);
+        recordAdapterProbeResult('anthropic', true);
         return {
           provider: 'anthropic',
           model,
@@ -224,6 +360,7 @@ export async function runAiCompletion(req: AiCompletionRequest): Promise<AiCompl
       lastErr = err;
       const msg = err instanceof Error ? err.message : '';
       if (msg.startsWith('NOT_CONFIGURED:')) throw err;
+      recordAdapterProbeResult(req.provider, false, msg || 'Probe error');
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('AI Gateway request failed.');
