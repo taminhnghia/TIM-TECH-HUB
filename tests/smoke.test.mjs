@@ -644,6 +644,10 @@ test('Hub session requires verification, preserves server role and clears cookie
     globalThis.fetch = async (url, init) => {
       if (!String(url).startsWith('https://auth.invalid/')) return originalFetch(url, init);
       const path = new URL(url).pathname;
+      if (path === '/auth/v1/verify') {
+        assert.deepEqual(JSON.parse(init.body), {type:'magiclink', token_hash:'example-hash'});
+        return Response.json({ access_token:'test-email', user:{email:'member@example.invalid'} });
+      }
       if (path === '/auth/v1/token') return Response.json({ access_token: 'test-session', expires_in: 900 });
       if (path === '/auth/v1/logout') { revoked = true; return new Response(null, {status:204}); }
       if (path === '/auth/v1/user' && !revoked) return Response.json({ id:'member', app_metadata:{role:'viewer'} });
@@ -651,6 +655,11 @@ test('Hub session requires verification, preserves server role and clears cookie
     };
     await withServer(app, async base => {
       const headers = { 'Content-Type':'application/json', 'x-tim-session':'1' };
+      const linkLogin = host => fetch(base + '/api/session/login', {method:'POST', headers,
+        body:JSON.stringify({email:'member@example.invalid', action:'verify',
+          code:'https://' + host + '/auth/v1/verify?token=example-hash&type=magiclink&redirect_to=http://localhost:3000'})});
+      assert.equal((await linkLogin('other.invalid')).status, 400);
+      assert.equal((await linkLogin('auth.invalid')).status, 200);
       const login = await fetch(base + '/api/session/login', {method:'POST', headers,
         body:JSON.stringify({email:'member@example.invalid', password:'test-only'})});
       assert.equal(login.status, 200);
