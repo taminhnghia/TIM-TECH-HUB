@@ -219,6 +219,70 @@ export function canApproveOwnerGate(actor: ResolvedActor): boolean {
  * - In `experience_demo_isolated` mode:
  *   * Permits full RBAC preview strictly inside the isolated demo dataset.
  */
+const sessionCookie = '__Host-tim-session';
+const cookieOptions = { secure: true, httpOnly: true, sameSite: 'strict' as const, path: '/' };
+
+async function handleSession(req: Request, res: Response, token?: string) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST' || req.get('x-tim-session') !== '1' || !req.is('application/json')) {
+    res.sendStatus(403);
+    return;
+  }
+  const url = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  const key = process.env.SUPABASE_ANON_KEY;
+  const logout = req.path === '/session/logout';
+  if (logout) {
+    res.clearCookie(sessionCookie, cookieOptions);
+    if (token) VERIFIED_TOKEN_CACHE.delete(token);
+  }
+  if (!url?.startsWith('https://') || !key) {
+    res.status(503).json({ error: 'Cần cấu hình SUPABASE_URL và SUPABASE_ANON_KEY trên máy chủ.' });
+    return;
+  }
+  const headers = { apikey: key, 'Content-Type': 'application/json' };
+  const options = { method: 'POST', redirect: 'error' as const, signal: AbortSignal.timeout(9000) };
+  try {
+    if (logout) {
+      if (token) await fetch(url + '/auth/v1/logout?scope=local', {
+        ...options, headers: { ...headers, Authorization: 'Bearer ' + token },
+      });
+      res.json({ ok: true });
+      return;
+    }
+    const { email, password, code, action } = req.body || {};
+    const send = action === 'send';
+    const verify = action === 'verify';
+    if (typeof email !== 'string' || !email.includes('@') || email.length > 254 ||
+        (!send && (verify ? typeof code !== 'string' || !/^\d{6,10}$/.test(code)
+          : typeof password !== 'string' || !password || password.length > 1024))) {
+      res.status(400).json({ error: 'Kiểm tra email và thông tin đăng nhập.' });
+      return;
+    }
+    const endpoint = send ? 'otp' : verify ? 'verify' : 'token?grant_type=password';
+    const body = send ? { email, create_user: false } : verify ? { email, token: code, type: 'email' } : { email, password };
+    const result = await fetch(url + '/auth/v1/' + endpoint, { ...options, headers, body: JSON.stringify(body) });
+    if (result.status === 429) {
+      res.status(429).json({ error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' });
+      return;
+    }
+    if (!result.ok) {
+      res.status(400).json({ error: send ? 'Không gửi được mã. Kiểm tra tài khoản và cấu hình email.' : 'Email, mật khẩu hoặc mã xác nhận không hợp lệ.' });
+      return;
+    }
+    if (!send) {
+      const data = await result.json() as { access_token?: string; expires_in?: number };
+      if (!data.access_token || !(await verifySupabaseBearerToken(data.access_token))) {
+        res.status(401).json({ error: 'Không thể xác minh phiên đăng nhập.' });
+        return;
+      }
+      res.cookie(sessionCookie, data.access_token, { ...cookieOptions, maxAge: Math.min(data.expires_in || 3600, 3600) * 1000 });
+    }
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ error: 'Không thể kết nối dịch vụ xác thực. Vui lòng thử lại.' });
+  }
+}
+
 export async function attachVerifiedActor(
   req: Request,
   res: Response,
@@ -227,9 +291,20 @@ export async function attachVerifiedActor(
   const authMode = getAuthMode();
 
   if (authMode === 'supabase_jwt') {
-    const token = extractBearerToken(req);
+    const cookie = req.headers.cookie?.split(/;\s*/).find(v => v.startsWith(sessionCookie + '='))?.slice(sessionCookie.length + 1);
+    const bearer = extractBearerToken(req);
+    if (req.path === '/session/login' || req.path === '/session/logout') {
+      return handleSession(req, res, cookie);
+    }
+    if (cookie && !bearer && !['GET','HEAD','OPTIONS'].includes(req.method) && req.get('x-tim-session') !== '1') {
+      res.sendStatus(403);
+      return;
+    }
+    const token = bearer || cookie;
     const verified = token ? await verifySupabaseBearerToken(token) : null;
     if (verified) {
+      res.setHeader('X-Tim-Verified-Role', verified.role);
+      res.setHeader('Cache-Control', 'private, no-store');
       (req as Request & { resolvedActor?: ResolvedActor }).resolvedActor = {
         actor: verified.actor,
         role: verified.role,
@@ -327,8 +402,9 @@ export function apiRateLimitMiddleware(req: Request, res: Response, next: NextFu
     req.path.includes('/portfolio/audit');
   const isMutation = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
 
-  const bucketType = isAiRoute ? 'ai' : isMutation ? 'write' : 'read';
-  const maxRequests = isAiRoute ? 25 : isMutation ? 120 : 300;
+  const isLogin = req.path === '/session/login';
+  const bucketType = isLogin ? 'login' : isAiRoute ? 'ai' : isMutation ? 'write' : 'read';
+  const maxRequests = isLogin ? 10 : isAiRoute ? 25 : isMutation ? 120 : 300;
   const windowMs = 60_000;
   const key = `${bucketType}:${ip}`;
   const now = Date.now();
