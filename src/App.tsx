@@ -134,6 +134,23 @@ export default function App() {
     }, 3600);
   }, []);
 
+  const [loginRequired, setLoginRequired] = useState(false);
+  const [verified, setVerified] = useState(false);
+  useEffect(() => {
+    const requireLogin = () => { setStore(null); setLoginRequired(true); };
+    const applyRole = (event: Event) => {
+      const next = (event as CustomEvent<RoleId>).detail;
+      setRole(next);
+      setVerified(true);
+    };
+    window.addEventListener('tim-login-required', requireLogin);
+    window.addEventListener('tim-verified-role', applyRole);
+    return () => {
+      window.removeEventListener('tim-login-required', requireLogin);
+      window.removeEventListener('tim-verified-role', applyRole);
+    };
+  }, []);
+
   const loadStore = useCallback(async () => {
     try {
       const data = await fetchStore();
@@ -314,6 +331,7 @@ export default function App() {
   };
 
   const handleSwitchRole = (next: RoleId) => {
+    if (verified) return;
     setRole(next);
     setApiRole(next);
     notify(
@@ -325,7 +343,7 @@ export default function App() {
     );
   };
 
-  const shortOwnerName = store?.ownerIdentity.initialized
+  const shortOwnerName = verified ? tr(lang, 'Tài khoản', 'Account') : store?.ownerIdentity.initialized
     ? store.ownerIdentity.adminEmail.split('@')[0]
     : tr(lang, 'Chủ sở hữu', 'Owner');
 
@@ -419,7 +437,7 @@ export default function App() {
         </button>
       </div>
 
-      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800">
+      {!verified && (<div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800">
         <label className="block text-[10px] font-medium text-slate-400 mb-1">
           {tr(lang, 'Xem thử vai trò', 'Role Preview')}
         </label>
@@ -435,10 +453,10 @@ export default function App() {
             </option>
           ))}
         </select>
-      </div>
+      </div>)}
 
       <div className="py-1 border-t border-slate-100 dark:border-slate-800">
-        {(role === 'owner' || role === 'administrator') && (
+        {!verified && (role === 'owner' || role === 'administrator') && (
           <button
             onClick={handleResetDemo}
             className="w-full px-3 py-2 flex items-center gap-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-left"
@@ -450,6 +468,12 @@ export default function App() {
         <button
           onClick={() => {
             setAccountMenuOpen(false);
+            if (verified) {
+              apiRequest('/api/session/logout', { method: 'POST', body: '{}' })
+                .then(() => window.location.reload())
+                .catch(() => notify('Chưa xác nhận được đăng xuất. Hãy tải lại trang.', 'error'));
+              return;
+            }
             handleSwitchRole('viewer');
             notify(
               tr(
@@ -656,6 +680,8 @@ export default function App() {
       </div>
     </div>
   );
+
+  if (loginRequired) return <HubLogin />;
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 overflow-x-hidden">
@@ -1282,5 +1308,61 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+function HubLogin() {
+  const [action, setAction] = useState<'password' | 'send' | 'verify'>('password');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    const values = new FormData(event.currentTarget);
+    try {
+      await apiRequest('/api/session/login', {
+        method: 'POST',
+        body: JSON.stringify({ action, email: String(values.get('email')).trim(),
+          password: values.get('password'), code: values.get('code') }),
+      });
+      if (action === 'send') {
+        setAction('verify');
+        setMessage('Nhập mã trong email. Nếu email chỉ có liên kết, hãy dùng mật khẩu.');
+      } else {
+        window.location.reload();
+      }
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Không thể đăng nhập.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const field = 'mt-1.5 w-full rounded-lg border border-slate-300 p-3 focus:border-blue-600';
+  return (
+    <main className="min-h-dvh grid place-items-center bg-slate-50 p-4 text-slate-900">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm text-sm">
+        <div className="flex items-center gap-2 font-bold"><img alt="" src="/logo.svg" className="size-7" />TIM TECH HUB</div>
+        <h1 className="text-2xl font-bold">Đăng nhập</h1>
+        <label className="block font-medium">Email
+          <input type="email" autoComplete="username" name="email" readOnly={action === 'verify'} className={field} required />
+        </label>
+        {action === 'password' && <label className="block font-medium">Mật khẩu
+          <input type="password" autoComplete="current-password" name="password" className={field} required />
+        </label>}
+        {action === 'verify' && <label className="block font-medium">Mã xác nhận
+          <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" className={field} required />
+        </label>}
+        {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+        <button disabled={busy} className="w-full bg-[#0B1E3B] text-white rounded-lg py-3 font-semibold disabled:opacity-60 cursor-pointer">
+          {busy ? 'Đang xử lý…' : action === 'send' ? 'Gửi mã xác nhận' : 'Đăng nhập'}
+        </button>
+        <button type="button" disabled={busy} className="w-full text-blue-700 font-medium cursor-pointer"
+          onClick={() => { setAction(action === 'password' ? 'send' : 'password'); setMessage(''); }}>
+          {action === 'password' ? 'Dùng mã xác nhận qua email' : 'Dùng mật khẩu'}
+        </button>
+      </form>
+    </main>
   );
 }

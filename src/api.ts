@@ -146,6 +146,7 @@ export async function apiRequest<T>(
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'x-tim-session': '1',
     'x-tim-role': currentRole,
     'x-tim-actor': `${currentRole}@tim.demo`,
     ...((options.headers as Record<string, string>) || {}),
@@ -169,6 +170,13 @@ export async function apiRequest<T>(
     headers,
   });
 
+  if (res.status === 401 && !path.startsWith('/api/session/')) {
+    window.dispatchEvent(new Event('tim-login-required'));
+  }
+  if (res.ok && path === '/api/store') {
+    const role = res.headers.get('x-tim-verified-role');
+    if (role) window.dispatchEvent(new CustomEvent('tim-verified-role', { detail: role }));
+  }
   captureStoreVersion(res);
 
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
