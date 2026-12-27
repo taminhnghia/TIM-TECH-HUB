@@ -1325,11 +1325,11 @@ function HubLogin() {
       await apiRequest('/api/session/login', {
         method: 'POST',
         body: JSON.stringify({ action, email: String(values.get('email')).trim(),
-          password: values.get('password'), code: values.get('code') }),
+          password: values.get('password'), code: String(values.get('code') || '').trim() }),
       });
       if (action === 'send') {
         setAction('verify');
-        setMessage('Nhập mã trong email. Nếu email chỉ có liên kết, hãy dùng mật khẩu.');
+        setMessage('Nhấn giữ hoặc nhấp chuột phải vào “Sign in” trong email, chọn sao chép liên kết và dán bên dưới. Nếu nhận mã số, hãy nhập mã đó.');
       } else {
         window.location.reload();
       }
@@ -1346,21 +1346,25 @@ function HubLogin() {
         <div className="flex items-center gap-2 font-bold"><img alt="" src="/logo.svg" className="size-7" />TIM TECH HUB</div>
         <h1 className="text-2xl font-bold">Đăng nhập</h1>
         <label className="block font-medium">Email
-          <input type="email" autoComplete="username" name="email" readOnly={action === 'verify'} className={field} required />
+          <input type="email" autoComplete="username" name="email" className={field} required />
         </label>
         {action === 'password' && <label className="block font-medium">Mật khẩu
           <input type="password" autoComplete="current-password" name="password" className={field} required />
         </label>}
-        {action === 'verify' && <label className="block font-medium">Mã xác nhận
-          <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" className={field} required />
+        {action === 'verify' && <label className="block font-medium">Liên kết hoặc mã xác nhận
+          <input name="code" type="password" autoComplete="one-time-code" maxLength={4096} className={field} required />
         </label>}
-        {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+        {action === 'send' && <button type="button" disabled={busy} className="text-blue-700 cursor-pointer"
+          onClick={() => {setAction('verify'); setMessage('Dán liên kết từ nút “Sign in” trong email mới nhất.');}}>
+          Tôi đã có liên kết hoặc mã
+        </button>}
+        {message && <p role="status"  className="text-sm text-slate-700">{message}</p>}
         <button disabled={busy} className="w-full bg-[#0B1E3B] text-white rounded-lg py-3 font-semibold disabled:opacity-60 cursor-pointer">
-          {busy ? 'Đang xử lý…' : action === 'send' ? 'Gửi mã xác nhận' : 'Đăng nhập'}
+          {busy ? 'Đang xử lý…' : action === 'send' ? 'Gửi email đăng nhập' : 'Đăng nhập'}
         </button>
         <button type="button" disabled={busy} className="w-full text-blue-700 font-medium cursor-pointer"
           onClick={() => { setAction(action === 'password' ? 'send' : 'password'); setMessage(''); }}>
-          {action === 'password' ? 'Dùng mã xác nhận qua email' : 'Dùng mật khẩu'}
+          {action === 'password' ? 'Đăng nhập qua email' : 'Dùng mật khẩu'}
         </button>
       </form>
     </main>

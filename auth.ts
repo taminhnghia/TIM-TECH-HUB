@@ -252,14 +252,24 @@ async function handleSession(req: Request, res: Response, token?: string) {
     const { email, password, code, action } = req.body || {};
     const send = action === 'send';
     const verify = action === 'verify';
+    let tokenHash: string | null = null;
+    if (verify && typeof code === 'string' && code.length <= 4096 && code.startsWith('https://')) {
+      const link = new URL(code);
+      if (link.origin === new URL(url).origin && link.pathname === '/auth/v1/verify' &&
+          link.searchParams.get('type') === 'magiclink') {
+        tokenHash = link.searchParams.get('token');
+      }
+    }
     if (typeof email !== 'string' || !email.includes('@') || email.length > 254 ||
-        (!send && (verify ? typeof code !== 'string' || !/^\d{6,10}$/.test(code)
+        (!send && (verify ? !tokenHash && (typeof code !== 'string' || !/^\d{6,10}$/.test(code))
           : typeof password !== 'string' || !password || password.length > 1024))) {
       res.status(400).json({ error: 'Kiểm tra email và thông tin đăng nhập.' });
       return;
     }
     const endpoint = send ? 'otp' : verify ? 'verify' : 'token?grant_type=password';
-    const body = send ? { email, create_user: false } : verify ? { email, token: code, type: 'email' } : { email, password };
+    const body = send ? { email, create_user: false }
+      : tokenHash ? { token_hash: tokenHash, type: 'magiclink' }
+      : verify ? { email, token: code, type: 'email' } : { email, password };
     const result = await fetch(url + '/auth/v1/' + endpoint, { ...options, headers, body: JSON.stringify(body) });
     if (result.status === 429) {
       res.status(429).json({ error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' });
@@ -270,7 +280,11 @@ async function handleSession(req: Request, res: Response, token?: string) {
       return;
     }
     if (!send) {
-      const data = await result.json() as { access_token?: string; expires_in?: number };
+      const data = await result.json() as { access_token?: string; expires_in?: number; user?: { email?: string } };
+      if (tokenHash && data.user?.email?.toLowerCase() !== email.toLowerCase()) {
+        res.status(400).json({ error: 'Liên kết không khớp với email đăng nhập.' });
+        return;
+      }
       if (!data.access_token || !(await verifySupabaseBearerToken(data.access_token))) {
         res.status(401).json({ error: 'Không thể xác minh phiên đăng nhập.' });
         return;
