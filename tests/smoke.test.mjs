@@ -631,3 +631,46 @@ test('SMP05 persistent store holds Drive/SOCIVI, blocks AI prompt approval, and 
   });
 });
 
+
+test('Hub session requires verification, preserves server role and clears cookie on logout', async () => {
+  const originalFetch = globalThis.fetch;
+  const saved = { ...process.env };
+  const app = createApp();
+  try {
+    process.env.APP_MODE = 'production';
+    process.env.SUPABASE_URL = 'https://auth.invalid';
+    process.env.SUPABASE_ANON_KEY = 'test-only';
+    let revoked = false;
+    globalThis.fetch = async (url, init) => {
+      if (!String(url).startsWith('https://auth.invalid/')) return originalFetch(url, init);
+      const path = new URL(url).pathname;
+      if (path === '/auth/v1/token') return Response.json({ access_token: 'test-session', expires_in: 900 });
+      if (path === '/auth/v1/logout') { revoked = true; return new Response(null, {status:204}); }
+      if (path === '/auth/v1/user' && !revoked) return Response.json({ id:'member', app_metadata:{role:'viewer'} });
+      return Response.json({}, {status:401});
+    };
+    await withServer(app, async base => {
+      const headers = { 'Content-Type':'application/json', 'x-tim-session':'1' };
+      const login = await fetch(base + '/api/session/login', {method:'POST', headers,
+        body:JSON.stringify({email:'member@example.invalid', password:'test-only'})});
+      assert.equal(login.status, 200);
+      const cookie = login.headers.get('set-cookie');
+      assert.match(cookie, /HttpOnly/);
+      assert.match(cookie, /Secure/);
+      assert.match(cookie, /SameSite=Strict/);
+      assert.deepEqual(await login.json(), {ok:true});
+      const session = {...headers, cookie:cookie.split(';')[0], 'x-tim-role':'owner'};
+      const store = await fetch(base + '/api/store', {headers:session});
+      assert.equal(store.headers.get('x-tim-verified-role'), 'viewer');
+      const logout = await fetch(base + '/api/session/logout', {method:'POST', headers:session, body:'{}'});
+      assert.match(logout.headers.get('set-cookie'), /Expires=.*1970/);
+      assert.equal(revoked, true);
+      assert.equal((await fetch(base + '/api/store', {headers:session})).status,401);
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of ['APP_MODE','SUPABASE_URL','SUPABASE_ANON_KEY']) {
+      if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+    }
+  }
+});
